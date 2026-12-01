@@ -1,9 +1,11 @@
-FROM ubuntu:24.04
-ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    frr frr-pythontools iproute2 iptables iputils-ping tcpdump net-tools vim curl \
-    && rm -rf /var/lib/apt/lists/*
-RUN sed -i 's/ospfd=no/ospfd=yes/g' /etc/frr/daemons && \
-    sed -i 's/bgpd=no/bgpd=yes/g' /etc/frr/daemons
-WORKDIR /root
-CMD ["/bin/bash"]
+FROM quay.io/frrouting/frr:10.1.1
+
+USER root
+RUN apk add --no-cache bash iproute2 iputils tcpdump curl net-tools bind-tools
+
+# Enable Zebra, BGP, OSPF, and Static daemons by default
+RUN sed -i 's/bgpd=no/bgpd=yes/' /etc/frr/daemons && \
+    sed -i 's/ospfd=no/ospfd=yes/' /etc/frr/daemons && \
+    sed -i 's/staticd=no/staticd=yes/' /etc/frr/daemons
+
+CMD ["/usr/lib/frr/docker-start"]
