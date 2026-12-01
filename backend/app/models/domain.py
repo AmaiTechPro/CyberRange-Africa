@@ -1,0 +1,128 @@
+import enum
+import uuid
+from datetime import datetime
+from sqlalchemy import (
+    Column, String, Boolean, DateTime, Integer, ForeignKey,
+    Text, Enum, JSON, UniqueConstraint
+)
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import relationship, declarative_base
+
+Base = declarative_base()
+
+class UserRole(str, enum.Enum):
+    STUDENT = "student"
+    INSTRUCTOR = "instructor"
+    ADMIN = "admin"
+
+class LabCategory(str, enum.Enum):
+    NETWORKING = "networking"
+    CYBERSECURITY = "cybersecurity"
+    LINUX = "linux"
+    CLOUD = "cloud"
+    SOC = "soc"
+
+class SessionStatus(str, enum.Enum):
+    PROVISIONING = "provisioning"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    TERMINATED = "terminated"
+    FAILED = "failed"
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    email = Column(String(255), unique=True, index=True, nullable=False)
+    full_name = Column(String(150), nullable=False)
+    hashed_password = Column(String(255), nullable=False)
+    role = Column(Enum(UserRole), default=UserRole.STUDENT, nullable=False)
+    country = Column(String(100), default="Kenya")
+    is_active = Column(Boolean, default=True, nullable=False)
+    xp_points = Column(Integer, default=0, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    sessions = relationship("LabSession", back_populates="user")
+    badges = relationship("UserBadge", back_populates="user")
+    audit_logs = relationship("AuditLog", back_populates="user")
+
+class LabTemplate(Base):
+    __tablename__ = "lab_templates"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    slug = Column(String(120), unique=True, index=True, nullable=False)
+    title = Column(String(200), nullable=False)
+    description = Column(Text, nullable=False)
+    category = Column(Enum(LabCategory), nullable=False, index=True)
+    difficulty = Column(String(50), default="Intermediate")
+    docker_image = Column(String(255), nullable=False)
+    # Multi-container topology definition (e.g., attacker + target DVWA/JuiceShop/FRR)
+    topology_spec = Column(JSON, default=dict, nullable=False)
+    instructions_md = Column(Text, nullable=False)
+    # List of grading checks: [{"id": "c1", "type": "exec", "cmd": "...", "expected": "...", "points": 50}]
+    grading_rubric = Column(JSON, default=list, nullable=False)
+    ttl_minutes = Column(Integer, default=60, nullable=False)
+    max_points = Column(Integer, default=100, nullable=False)
+    cpu_limit = Column(String(20), default="0.5")
+    memory_limit = Column(String(20), default="512m")
+    network_isolated = Column(Boolean, default=True, nullable=False)
+    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    is_published = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    sessions = relationship("LabSession", back_populates="template")
+
+class LabSession(Base):
+    __tablename__ = "lab_sessions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+    template_id = Column(UUID(as_uuid=True), ForeignKey("lab_templates.id"), nullable=False)
+    container_id = Column(String(128), nullable=True)
+    network_id = Column(String(128), nullable=True)
+    auxiliary_containers = Column(JSON, default=list)  # Secondary target containers (e.g., DVWA, Wazuh)
+    status = Column(Enum(SessionStatus), default=SessionStatus.PROVISIONING, nullable=False)
+    score = Column(Integer, default=0, nullable=False)
+    grading_details = Column(JSON, default=dict)
+    started_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    last_activity_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    terminated_at = Column(DateTime, nullable=True)
+
+    user = relationship("User", back_populates="sessions")
+    template = relationship("LabTemplate", back_populates="sessions")
+
+class Badge(Base):
+    __tablename__ = "badges"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    code = Column(String(80), unique=True, nullable=False)
+    name = Column(String(120), nullable=False)
+    description = Column(String(255), nullable=False)
+    category = Column(Enum(LabCategory), nullable=True)
+    icon = Column(String(64), default="shield")
+
+class UserBadge(Base):
+    __tablename__ = "user_badges"
+    __table_args__ = (UniqueConstraint("user_id", "badge_id", name="uq_user_badge"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    badge_id = Column(UUID(as_uuid=True), ForeignKey("badges.id"), nullable=False)
+    awarded_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    user = relationship("User", back_populates="badges")
+    badge = relationship("Badge")
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True, index=True)
+    action = Column(String(120), nullable=False, index=True)
+    resource = Column(String(255), nullable=False)
+    ip_address = Column(String(64), nullable=True)
+    metadata_json = Column(JSON, default=dict)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+
+    user = relationship("User", back_populates="audit_logs")

@@ -1,0 +1,80 @@
+// frontend/src/app/register/page.tsx
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { api } from "@/lib/api";
+
+export default function RegisterPage() {
+  const router = useRouter();
+  const [form, setForm] = useState({
+    full_name: "",
+    email: "",
+    password: "",
+    country: "Kenya",
+    role: "student",
+  });
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    try {
+      await api.post("/auth/register", form);
+      router.push("/login");
+    } catch (err: any) {
+      setError(err.response?.data?.detail || "Registration failed");
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center px-4 bg-slate-950">
+      <form onSubmit={handleSubmit} className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 space-y-4">
+        <h1 className="text-2xl font-bold">Create CyberRange Account</h1>
+        {error && <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/40 text-red-400 text-sm">{error}</div>}
+        <div>
+          <label className="block text-sm text-slate-400 mb-1">Full Name</label>
+          <input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })}
+            className="w-full px-4 py-2 rounded-lg bg-slate-950 border border-slate-800" />
+        </div>
+        <div>
+          <label className="block text-sm text-slate-400 mb-1">Email</label>
+          <input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })}
+            className="w-full px-4 py-2 rounded-lg bg-slate-950 border border-slate-800" />
+        </div>
+        <div>
+          <label className="block text-sm text-slate-400 mb-1">Country</label>
+          <select value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })}
+            className="w-full px-4 py-2 rounded-lg bg-slate-950 border border-slate-800">
+            <option>Kenya</option>
+            <option>Nigeria</option>
+            <option>South Africa</option>
+            <option>Ghana</option>
+            <option>Rwanda</option>
+            <option>Egypt</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-sm text-slate-400 mb-1">Account Role</label>
+          <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}
+            className="w-full px-4 py-2 rounded-lg bg-slate-950 border border-slate-800">
+            <option value="student">Student</option>
+            <option value="instructor">Instructor</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-sm text-slate-400 mb-1">Password (min 8 chars)</label>
+          <input type="password" required minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })}
+            className="w-full px-4 py-2 rounded-lg bg-slate-950 border border-slate-800" />
+        </div>
+        <button type="submit" className="w-full py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold">
+          Create Account
+        </button>
+        <p className="text-sm text-slate-400 text-center">
+          Already registered? <Link href="/login" className="text-emerald-400 hover:underline">Sign In</Link>
+        </p>
+      </form>
+    </div>
+  );
+}

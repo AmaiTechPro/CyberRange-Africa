@@ -1,0 +1,32 @@
+name: CyberRange Africa CI/CD
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & Push Backend + Frontend + Lab Images
+        run: |
+          docker build -t ghcr.io/${{ github.repository }}/backend:${{ github.sha }} ./backend
+          docker build -t ghcr.io/${{ github.repository }}/frontend:${{ github.sha }} ./frontend
+          docker build -t cyberrange/networking-frr:latest ./docker/lab-images/networking-frr
+          docker build -t cyberrange/cyber-kali:latest ./docker/lab-images/cyber-kali
+          docker build -t cyberrange/linux-ubuntu:latest ./docker/lab-images/linux-ubuntu
+          docker build -t cyberrange/soc-wazuh-log:latest ./docker/lab-images/soc-wazuh-log
+          docker push ghcr.io/${{ github.repository }}/backend:${{ github.sha }}
+          docker push ghcr.io/${{ github.repository }}/frontend:${{ github.sha }}

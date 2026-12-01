@@ -1,0 +1,124 @@
+# backend/app/main.py
+import asyncio
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import select
+
+from app.core.config import settings
+from app.db.session import AsyncSessionLocal, engine
+from app.models.domain import Base, LabTemplate, LabCategory, Badge
+from app.api.v1 import auth, labs, terminal, analytics, admin
+from app.services.reaper import container_reaper_loop
+
+async def seed_initial_labs():
+    async with AsyncSessionLocal() as db:
+        existing = (await db.execute(select(LabTemplate))).scalars().first()
+        if existing:
+            return
+
+        seed_labs = [
+            LabTemplate(
+                slug="net-ospf-bgp-routing",
+                title="Enterprise OSPF & BGP Multi-Area Routing",
+                description="Configure dynamic OSPF area 0 and eBGP peering using FRRouting on Linux network namespaces.",
+                category=LabCategory.NETWORKING,
+                difficulty="Advanced",
+                docker_image="cyberrange/networking-frr:latest",
+                instructions_md="### Objectives\n1. Enable `ospfd` and `bgpd` in `/etc/frr/daemons`.\n2. Configure Router ID `10.255.0.1` and advertise `192.168.10.0/24` via OSPF Area 0.\n3. Configure iptables NAT masquerade on `eth0`.",
+                grading_rubric=[
+                    {"id": "ospf_up", "description": "OSPF Daemon Running", "cmd": "pgrep ospfd", "expected": "", "points": 50},
+                    {"id": "nat_rule", "description": "NAT Masquerade Configured", "cmd": "iptables -t nat -L POSTROUTING -n", "expected": "MASQUERADE", "points": 50},
+                ],
+                max_points=100
+            ),
+            LabTemplate(
+                slug="cyber-nmap-juice-shop",
+                title="Web App Recon & OWASP Juice Shop Exploitation",
+                description="Use Kali Linux, Nmap, and curl to enumerate and exploit an isolated OWASP Juice Shop target.",
+                category=LabCategory.CYBERSECURITY,
+                difficulty="Intermediate",
+                docker_image="cyberrange/cyber-kali:latest",
+                topology_spec={"targets": [{"image": "bkimminich/juice-shop:latest", "hostname": "juiceshop"}]},
+                instructions_md="### Objectives\n1. Scan `juiceshop` on port `3000` with `nmap -sV juiceshop`.\n2. Save the scan output to `/root/recon.txt`.\n3. Extract the HTTP server banner.",
+                grading_rubric=[
+                    {"id": "scan_file", "description": "Nmap Recon Report Saved", "cmd": "cat /root/recon.txt", "expected": "3000/tcp", "points": 100},
+                ],
+                max_points=100
+            ),
+            LabTemplate(
+                slug="linux-permissions-hardening",
+                title="Linux Privilege Hardening & SUID Auditing",
+                description="Audit insecure SUID binaries, fix SSH permissions, and write a Bash log parser.",
+                category=LabCategory.LINUX,
+                difficulty="Beginner",
+                docker_image="cyberrange/linux-ubuntu:latest",
+                instructions_md="### Objectives\n1. Create `/opt/audit.sh` with executable permissions (`750`).\n2. Remove world-writable permissions from `/tmp/secret.conf`.",
+                grading_rubric=[
+                    {"id": "script_exec", "description": "Audit Script Executable", "cmd": "test -x /opt/audit.sh && echo OK", "expected": "OK", "points": 100},
+                ],
+                max_points=100
+            ),
+            LabTemplate(
+                slug="cloud-terraform-ansible",
+                title="Infrastructure as Code: Terraform & Ansible",
+                description="Validate Terraform HCL modules and execute an idempotent Ansible playbook locally.",
+                category=LabCategory.CLOUD,
+                difficulty="Intermediate",
+                docker_image="cyberrange/cloud-devops:latest",
+                instructions_md="### Objectives\n1. Initialize and validate Terraform in `/workspace/tf`.\n2. Run `ansible-playbook /workspace/site.yml` to configure Nginx.",
+                grading_rubric=[
+                    {"id": "tf_valid", "description": "Terraform Configuration Validated", "cmd": "cd /workspace/tf && terraform validate", "expected": "Success", "points": 100},
+                ],
+                max_points=100
+            ),
+            LabTemplate(
+                slug="soc-wazuh-log-triage",
+                title="SOC Tier-2 Incident Triage & Wazuh Rule Analysis",
+                description="Analyze authentication brute-force logs, extract attacker IPs, and author a custom Wazuh decoder rule.",
+                category=LabCategory.SOC,
+                difficulty="Intermediate",
+                docker_image="cyberrange/soc-wazuh-log:latest",
+                instructions_md="### Objectives\n1. Inspect `/var/log/auth_sim.log` for SSH brute force.\n2. Write the top offending IP address to `/root/ioc_ip.txt`.",
+                grading_rubric=[
+                    {"id": "ioc_found", "description": "Attacker IP Identified", "cmd": "cat /root/ioc_ip.txt", "expected": "185.220.101.42", "points": 100},
+                ],
+                max_points=100
+            ),
+        ]
+        db.add_all(seed_labs)
+        db.add_all([
+            Badge(code="NET_ARCHITECT", name="Pan-African Net Architect", description="Mastered OSPF/BGP routing labs", category=LabCategory.NETWORKING),
+            Badge(code="RED_TEAMER", name="Offensive Security Operator", description="Completed Kali & OWASP exploitation labs", category=LabCategory.CYBERSECURITY),
+            Badge(code="SOC_DEFENDER", name="SOC Incident Responder", description="Triaged live SIEM & Wazuh alerts", category=LabCategory.SOC),
+        ])
+        await db.commit()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    await seed_initial_labs()
+    reaper_task = asyncio.create_task(container_reaper_loop())
+    yield
+    reaper_task.cancel()
+
+app = FastAPI(title=settings.PROJECT_NAME, lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(auth.router, prefix=settings.API_V1_STR)
+app.include_router(labs.router, prefix=settings.API_V1_STR)
+app.include_router(analytics.router, prefix=settings.API_V1_STR)
+app.include_router(admin.router, prefix=settings.API_V1_STR)
+app.include_router(terminal.router)
+
+@app.get("/health")
+async def health():
+    return {"status": "healthy", "service": "cyberrange-africa-api"}

@@ -1,0 +1,54 @@
+import asyncio
+import json
+import aiodocker
+from fastapi import WebSocket, WebSocketDisconnect
+from app.core.config import settings
+from app.core.rate_limit import redis_client
+
+async def bridge_terminal_websocket(websocket: WebSocket, container_id: str, session_id: str):
+    docker = aiodocker.Docker(url=settings.DOCKER_HOST)
+    try:
+        container = await docker.containers.get(container_id)
+        exec_instance = await container.exec(
+            cmd=["/bin/bash"],
+            stdin=True,
+            stdout=True,
+            stderr=True,
+            tty=True,
+            environment=["TERM=xterm-256color"]
+        )
+        stream = exec_instance.start(detach=False)
+        await stream._init()
+
+        async def container_to_ws():
+            try:
+                while True:
+                    msg = await stream.read_out()
+                    if msg is None:
+                        break
+                    await websocket.send_bytes(msg.data)
+                    await redis_client.expire(f"lab:heartbeat:{session_id}", settings.INACTIVITY_TIMEOUT_SECONDS)
+            except Exception:
+                pass
+
+        async def ws_to_container():
+            try:
+                while True:
+                    message = await websocket.receive()
+                    if "bytes" in message and message["bytes"] is not None:
+                        await stream.write_in(message["bytes"])
+                    elif "text" in message and message["text"] is not None:
+                        text_data = message["text"]
+                        # Handle xterm.js resize JSON frame: {"type": "resize", "cols": 120, "rows": 32}
+                        if text_data.startswith('{"type":"resize"'):
+                            payload = json.loads(text_data)
+                            await exec_instance.resize(h=payload["rows"], w=payload["cols"])
+                        else:
+                            await stream.write_in(text_data.encode("utf-8"))
+                    await redis_client.expire(f"lab:heartbeat:{session_id}", settings.INACTIVITY_TIMEOUT_SECONDS)
+            except WebSocketDisconnect:
+                pass
+
+        await asyncio.gather(container_to_ws(), ws_to_container())
+    finally:
+        await docker.close()

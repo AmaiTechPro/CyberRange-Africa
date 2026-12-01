@@ -1,0 +1,19 @@
+from pydantic_settings import BaseSettings
+
+class Settings(BaseSettings):
+    PROJECT_NAME: str = "CyberRange Africa"
+    API_V1_STR: str = "/api/v1"
+    SECRET_KEY: str = "CHANGE_ME_IN_PRODUCTION_32_BYTE_HEX_KEY"
+    ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 120
+    DATABASE_URL: str = "postgresql+asyncpg://cyberrange:cyberpass@postgres:5432/cyberrange"
+    REDIS_URL: str = "redis://redis:6379/0"
+    DOCKER_HOST: str = "unix:///var/run/docker.sock"
+    LAB_RUNTIME: str = "runc"  # Set to "runsc" (gVisor) in hardened production
+    MAX_CONCURRENT_LABS_PER_USER: int = 2
+    INACTIVITY_TIMEOUT_SECONDS: int = 1800
+
+    class Config:
+        env_file = ".env"
+
+settings = Settings()
