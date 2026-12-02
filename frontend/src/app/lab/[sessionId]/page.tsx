@@ -1,3 +1,4 @@
+import { TopologyCanvas } from "@/components/TopologyCanvas";
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -179,71 +180,13 @@ export default function ActiveLabWorkspace() {
                     <span>Click any device to open its console CLI</span>
                     <span className="text-emerald-400 font-mono">Active: {activeNode}</span>
                   </div>
-                  <svg viewBox="0 0 460 260" className="w-full h-60 bg-slate-950 rounded-lg border border-slate-900">
-                    <defs>
-                      <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-                        <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#0f172a" strokeWidth="1" />
-                      </pattern>
-                    </defs>
-                    <rect width="460" height="260" fill="url(#grid)" />
-
-                    {/* Links */}
-                    {links.map((lk, i) => {
-                      const sIdx = nodes.findIndex((n) => n.id === lk.source_node);
-                      const tIdx = nodes.findIndex((n) => n.id === lk.target_node);
-                      const sx = nodes[sIdx]?.x ?? 90 + sIdx * 130;
-                      const sy = nodes[sIdx]?.y ?? 130;
-                      const tx = nodes[tIdx]?.x ?? 90 + tIdx * 130;
-                      const ty = nodes[tIdx]?.y ?? 130;
-                      return (
-                        <g key={i}>
-                          <line x1={sx} y1={sy} x2={tx} y2={ty} stroke="#10b981" strokeWidth="2.5" strokeOpacity="0.75" />
-                          <text x={(sx + tx) / 2} y={(sy + ty) / 2 - 6} fill="#94a3b8" fontSize="9" textAnchor="middle" fontFamily="monospace">
-                            {lk.source_if} ↔ {lk.target_if}
-                          </text>
-                        </g>
-                      );
-                    })}
-
-                    {/* Devices */}
-                    {nodes.map((n, idx) => {
-                      const cx = n.x ?? 90 + idx * 130;
-                      const cy = n.y ?? 130;
-                      const isSelected = activeNode === n.id;
-                      const role = n.role || "router";
-                      return (
-                        <g key={n.id} onClick={() => selectNode(n.id)} className="cursor-pointer">
-                          {role === "router" || role === "l3_switch" ? (
-                            <circle
-                              cx={cx}
-                              cy={cy}
-                              r="24"
-                              fill={isSelected ? "#065f46" : "#0f172a"}
-                              stroke={isSelected ? "#34d399" : "#38bdf8"}
-                              strokeWidth={isSelected ? "3" : "2"}
-                            />
-                          ) : (
-                            <rect
-                              x={cx - 24}
-                              y={cy - 18}
-                              width="48"
-                              height="36"
-                              rx="6"
-                              fill={isSelected ? "#065f46" : "#0f172a"}
-                              stroke={isSelected ? "#34d399" : "#818cf8"}
-                              strokeWidth={isSelected ? "3" : "2"}
-                            />
-                          )}
-                          <text x={cx} y={cy + 4} fill="#f8fafc" fontSize="11" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
-                            {n.id}
-                          </text>
-                          <text x={cx} y={cy + 38} fill="#94a3b8" fontSize="10" textAnchor="middle">
-                            {n.hostname || n.id} ({role})
-                          </text>
-                        </g>
-                      );
-                    })}
-                  </svg>
+                  <TopologyCanvas
+                    nodes={nodes}
+                    links={links}
+                    activeNodeId={activeNode}
+                    onSelectNode={selectNode}
+                    heightClass="h-64"
+                  />
                 </div>
 
                 {/* Compact Instructions Preview beneath Topology */}

@@ -1,8 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
-import { Network, Plus, Trash2, Server, Monitor, Cpu } from "lucide-react";
+import { Network, Plus, Trash2, Move } from "lucide-react";
+import {
+  CISCO_DEVICE_CATALOG,
+  DeviceCatalogItem,
+  LINK_TYPES,
+  TopoLink,
+  TopoNode,
+  TopologyCanvas,
+} from "@/components/TopologyCanvas";
 
 interface RubricCheck {
   id: string;
@@ -13,70 +21,84 @@ interface RubricCheck {
   points: number;
 }
 
-interface TopoNode {
-  id: string;
-  hostname: string;
-  role: "router" | "l3_switch" | "switch" | "host";
-  x: number;
-  y: number;
-}
-
-interface TopoLink {
-  source_node: string;
-  source_if: string;
-  target_node: string;
-  target_if: string;
-  delay_ms?: number;
-  loss_pct?: number;
-}
-
 const PRESETS: Record<string, { label: string; nodes: TopoNode[]; links: TopoLink[] }> = {
-  roas: {
-    label: "Router-on-a-Stick (R1 + SW1 + 2 PCs)",
-    nodes: [
-      { id: "R1", hostname: "R1-GW", role: "router", x: 230, y: 45 },
-      { id: "SW1", hostname: "SW1-ACCESS", role: "switch", x: 230, y: 135 },
-      { id: "PC1", hostname: "PC1-VLAN10", role: "host", x: 110, y: 215 },
-      { id: "PC2", hostname: "PC2-VLAN20", role: "host", x: 350, y: 215 },
-    ],
-    links: [
-      { source_node: "R1", source_if: "Gi0/0", target_node: "SW1", target_if: "Gi0/1" },
-      { source_node: "SW1", source_if: "Gi0/2", target_node: "PC1", target_if: "eth0" },
-      { source_node: "SW1", source_if: "Gi0/3", target_node: "PC2", target_if: "eth0" },
-    ],
-  },
   ospf3: {
     label: "3-Router OSPF / EIGRP Triangle",
     nodes: [
-      { id: "R1", hostname: "R1-EDGE", role: "router", x: 90, y: 185 },
-      { id: "R2", hostname: "R2-CORE", role: "router", x: 230, y: 55 },
-      { id: "R3", hostname: "R3-BRANCH", role: "router", x: 370, y: 185 },
+      { id: "R1", hostname: "R1-EDGE", role: "router", x: 100, y: 200 },
+      { id: "R2", hostname: "R2-CORE", role: "router", x: 260, y: 60 },
+      { id: "R3", hostname: "R3-BRANCH", role: "router", x: 420, y: 200 },
     ],
     links: [
-      { source_node: "R1", source_if: "Gi0/0", target_node: "R2", target_if: "Gi0/0" },
-      { source_node: "R2", source_if: "Gi0/1", target_node: "R3", target_if: "Gi0/0" },
-      { source_node: "R1", source_if: "Gi0/1", target_node: "R3", target_if: "Gi0/1" },
+      { source_node: "R1", source_if: "Gi0/0", target_node: "R2", target_if: "Gi0/0", link_type: "patch" },
+      { source_node: "R2", source_if: "Gi0/1", target_node: "R3", target_if: "Gi0/0", link_type: "patch" },
+      { source_node: "R1", source_if: "Gi0/1", target_node: "R3", target_if: "Gi0/1", link_type: "serial" },
+    ],
+  },
+  roas: {
+    label: "Router-on-a-Stick (R1 + SW1 + 2 PCs)",
+    nodes: [
+      { id: "R1", hostname: "R1-GW", role: "router", x: 260, y: 48 },
+      { id: "SW1", hostname: "SW1-ACCESS", role: "switch", x: 260, y: 140 },
+      { id: "PC1", hostname: "PC1-VLAN10", role: "pc", x: 130, y: 225 },
+      { id: "PC2", hostname: "PC2-VLAN20", role: "pc", x: 390, y: 225 },
+    ],
+    links: [
+      { source_node: "R1", source_if: "Gi0/0", target_node: "SW1", target_if: "Gi0/1", link_type: "trunk" },
+      { source_node: "SW1", source_if: "Gi0/2", target_node: "PC1", target_if: "eth0", link_type: "patch" },
+      { source_node: "SW1", source_if: "Gi0/3", target_node: "PC2", target_if: "eth0", link_type: "patch" },
+    ],
+  },
+  campus_full: {
+    label: "Enterprise Campus (ASA + Core L3 + WLC + Server + PC)",
+    nodes: [
+      { id: "ISP1", hostname: "ISP-CLOUD", role: "isp_cloud", x: 90, y: 55 },
+      { id: "ASA1", hostname: "ASA-PERIMETER", role: "asa", x: 230, y: 55 },
+      { id: "CORE1", hostname: "CAT9300-CORE", role: "catalyst_9300", x: 230, y: 145 },
+      { id: "WLC1", hostname: "WLC-9800", role: "wlc", x: 400, y: 80 },
+      { id: "SRV1", hostname: "ISE-RADIUS", role: "radius_server", x: 400, y: 185 },
+      { id: "PC1", hostname: "ADMIN-PC1", role: "pc", x: 100, y: 225 },
+    ],
+    links: [
+      { source_node: "ISP1", source_if: "Gi0/0", target_node: "ASA1", target_if: "Gi1/1", link_type: "internet" },
+      { source_node: "ASA1", source_if: "Gi1/2", target_node: "CORE1", target_if: "Te1/0/1", link_type: "fiber" },
+      { source_node: "CORE1", source_if: "Te1/0/2", target_node: "WLC1", target_if: "Gi1", link_type: "trunk" },
+      { source_node: "CORE1", source_if: "Te1/0/3", target_node: "SRV1", target_if: "eth0", link_type: "patch" },
+      { source_node: "CORE1", source_if: "Gi1/0/4", target_node: "PC1", target_if: "eth0", link_type: "patch" },
     ],
   },
   bgp_isp: {
     label: "Dual-ISP BGP Multi-Homing",
     nodes: [
-      { id: "R1", hostname: "ENT-EDGE-R1", role: "router", x: 100, y: 130 },
-      { id: "ISP1", hostname: "ISP-A-AS65100", role: "router", x: 340, y: 65 },
-      { id: "ISP2", hostname: "ISP-B-AS65200", role: "router", x: 340, y: 195 },
+      { id: "R1", hostname: "ENT-EDGE-R1", role: "bgp_router", x: 110, y: 140 },
+      { id: "ISP1", hostname: "ISP-A-AS65100", role: "isp_cloud", x: 390, y: 65 },
+      { id: "ISP2", hostname: "ISP-B-AS65200", role: "isp_cloud", x: 390, y: 215 },
     ],
     links: [
-      { source_node: "R1", source_if: "Gi0/0", target_node: "ISP1", target_if: "Gi0/0" },
-      { source_node: "R1", source_if: "Gi0/1", target_node: "ISP2", target_if: "Gi0/0" },
+      { source_node: "R1", source_if: "Gi0/0", target_node: "ISP1", target_if: "Gi0/0", link_type: "fiber" },
+      { source_node: "R1", source_if: "Gi0/1", target_node: "ISP2", target_if: "Gi0/0", link_type: "fiber" },
     ],
   },
 };
+
+const CATEGORIES: DeviceCatalogItem["category"][] = [
+  "Routers",
+  "Switches",
+  "Firewalls",
+  "Wireless",
+  "End Devices",
+  "WAN & SP",
+  "Security",
+  "Data Center",
+  "Automation",
+];
 
 export default function InstructorDashboard() {
   const [analytics, setAnalytics] = useState<any>(null);
   const [templates, setTemplates] = useState<any[]>([]);
   const [statusMsg, setStatusMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [publishing, setPublishing] = useState(false);
+  const [paletteCategory, setPaletteCategory] = useState<DeviceCatalogItem["category"]>("Routers");
 
   const [labForm, setLabForm] = useState({
     slug: "",
@@ -88,7 +110,7 @@ export default function InstructorDashboard() {
     ttl_minutes: 90,
     network_isolated: true,
     instructions_md:
-      "### CCNA / CCNP Practical Objectives (100 Points)\n1. Configure point-to-point IPv4/IPv6 addressing across `R1`, `R2`, and `R3`.\n2. Establish dynamic routing adjacencies and verify end-to-end reachability.",
+      "### CCNA / CCNP Practical Objectives (100 Points)\n1. Configure IPv4/IPv6 addressing across all topology nodes.\n2. Establish routing, switching, security, or wireless services and verify end-to-end reachability.",
   });
 
   const [nodes, setNodes] = useState<TopoNode[]>(PRESETS.ospf3.nodes);
@@ -122,6 +144,11 @@ export default function InstructorDashboard() {
     loadAll();
   }, []);
 
+  const paletteDevices = useMemo(
+    () => CISCO_DEVICE_CATALOG.filter((d) => d.category === paletteCategory),
+    [paletteCategory]
+  );
+
   const totalPoints = checks.reduce((acc, c) => acc + (Number(c.points) || 0), 0);
 
   const applyPreset = (key: string) => {
@@ -131,22 +158,26 @@ export default function InstructorDashboard() {
     setLinks(p.links.map((l) => ({ ...l })));
   };
 
-  const addNode = (role: TopoNode["role"]) => {
-    const prefix = role === "router" ? "R" : role === "switch" || role === "l3_switch" ? "SW" : "PC";
+  const addCatalogNode = (item: DeviceCatalogItem) => {
     let num = 1;
-    while (nodes.some((n) => n.id === `${prefix}${num}`)) num++;
-    const id = `${prefix}${num}`;
+    while (nodes.some((n) => n.id === `${item.prefix}${num}`)) num++;
+    const id = `${item.prefix}${num}`;
     const idx = nodes.length;
     setNodes([
       ...nodes,
       {
         id,
-        hostname: `${id}-NODE`,
-        role,
-        x: 80 + ((idx * 95) % 320),
-        y: 60 + Math.floor(idx / 3) * 90,
+        hostname: `${id}-${item.role.toUpperCase()}`,
+        role: item.role,
+        model: item.label,
+        x: 85 + ((idx * 95) % 360),
+        y: 55 + Math.floor(idx / 4) * 85,
       },
     ]);
+  };
+
+  const moveNode = (nodeId: string, x: number, y: number) => {
+    setNodes((prev) => prev.map((n) => (n.id === nodeId ? { ...n, x, y } : n)));
   };
 
   const removeNode = (id: string) => {
@@ -157,13 +188,16 @@ export default function InstructorDashboard() {
 
   const addLink = () => {
     if (nodes.length < 2) return;
+    const sItem = CISCO_DEVICE_CATALOG.find((d) => d.role === nodes[0].role);
+    const tItem = CISCO_DEVICE_CATALOG.find((d) => d.role === nodes[1].role);
     setLinks([
       ...links,
       {
         source_node: nodes[0].id,
-        source_if: "Gi0/1",
+        source_if: sItem?.defaultIf || "Gi0/1",
         target_node: nodes[1].id,
-        target_if: "Gi0/1",
+        target_if: tItem?.defaultIf || "Gi0/1",
+        link_type: "patch",
       },
     ]);
   };
@@ -243,7 +277,7 @@ export default function InstructorDashboard() {
         </div>
         <h1 className="text-3xl font-bold">Instructor Studio &amp; Cohort Analytics</h1>
         <p className="text-sm text-slate-400 mt-1">
-          Design multi-router Cisco IOS-XE topologies, wire links, and configure per-node automated grading rubrics.
+          Build full Packet Tracer / CML / EVE-NG topologies with Routers, Switches, ASA Firewalls, WLCs, Servers &amp; End Devices.
         </p>
       </div>
 
@@ -290,7 +324,7 @@ export default function InstructorDashboard() {
             <div>
               <label className="block text-xs text-slate-400 mb-1">Unique Slug</label>
               <input
-                placeholder="e.g., ccnp-ospf-multi-area"
+                placeholder="e.g., ccnp-enterprise-campus-wlc"
                 required
                 value={labForm.slug}
                 onChange={(e) => setLabForm({ ...labForm, slug: e.target.value })}
@@ -300,7 +334,7 @@ export default function InstructorDashboard() {
             <div>
               <label className="block text-xs text-slate-400 mb-1">Lab Title</label>
               <input
-                placeholder="e.g., CCNP ENARSI: Multi-Area OSPF & Stub"
+                placeholder="e.g., CCNP ENCOR: Enterprise Campus, ASA & WLC"
                 required
                 value={labForm.title}
                 onChange={(e) => setLabForm({ ...labForm, title: e.target.value })}
@@ -372,11 +406,8 @@ export default function InstructorDashboard() {
             <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 space-y-4">
               <div className="flex flex-wrap justify-between items-center gap-2">
                 <div>
-                  <div className="text-xs font-bold text-emerald-400 uppercase tracking-wider">
-                    Visual Network Topology Designer
-                  </div>
-                  <div className="text-[11px] text-slate-400">
-                    Add Cisco Routers, Switches &amp; PCs, wire interfaces, or load a curriculum preset.
+                  <div className="text-xs font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+                    Visual Cisco Topology Designer <span className="text-[10px] font-normal text-slate-400 inline-flex items-center gap-1"><Move className="w-3 h-3" /> Drag devices on canvas</span>
                   </div>
                 </div>
                 <select
@@ -386,73 +417,53 @@ export default function InstructorDashboard() {
                 >
                   <option value="ospf3">Preset: 3-Router OSPF/EIGRP</option>
                   <option value="roas">Preset: Router-on-a-Stick</option>
+                  <option value="campus_full">Preset: Enterprise Campus (ASA+WLC+Core)</option>
                   <option value="bgp_isp">Preset: Dual-ISP BGP</option>
                 </select>
               </div>
 
-              {/* Device Add Toolbar */}
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => addNode("router")}
-                  className="px-2.5 py-1 rounded bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs font-semibold flex items-center gap-1"
-                >
-                  <Cpu className="w-3.5 h-3.5" /> + Router
-                </button>
-                <button
-                  type="button"
-                  onClick={() => addNode("switch")}
-                  className="px-2.5 py-1 rounded bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-semibold flex items-center gap-1"
-                >
-                  <Server className="w-3.5 h-3.5" /> + Switch
-                </button>
-                <button
-                  type="button"
-                  onClick={() => addNode("host")}
-                  className="px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-1"
-                >
-                  <Monitor className="w-3.5 h-3.5" /> + PC / Host
-                </button>
-                <button
-                  type="button"
-                  onClick={addLink}
-                  className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1 ml-auto"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Wire Link
-                </button>
+              {/* Categorized Cisco Device Palette */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-1">
+                  {CATEGORIES.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setPaletteCategory(cat)}
+                      className={`px-2 py-1 rounded text-[11px] font-semibold transition ${
+                        paletteCategory === cat
+                          ? "bg-emerald-500 text-slate-950"
+                          : "bg-slate-900 text-slate-400 hover:text-slate-200"
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-1.5 p-2 rounded-lg bg-slate-900/80 border border-slate-800">
+                  {paletteDevices.map((item) => (
+                    <button
+                      key={item.role}
+                      type="button"
+                      onClick={() => addCatalogNode(item)}
+                      className="px-2.5 py-1 rounded bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs text-slate-200 font-medium flex items-center gap-1.5 transition"
+                    >
+                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: item.accent }} />
+                      + {item.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={addLink}
+                    className="px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25 text-xs font-semibold flex items-center gap-1 ml-auto"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Wire Cable
+                  </button>
+                </div>
               </div>
 
-              {/* Live Topology Preview Canvas */}
-              <svg viewBox="0 0 460 245" className="w-full h-52 bg-slate-950 rounded-lg border border-slate-800">
-                {links.map((lk, i) => {
-                  const s = nodes.find((n) => n.id === lk.source_node);
-                  const t = nodes.find((n) => n.id === lk.target_node);
-                  if (!s || !t) return null;
-                  return (
-                    <g key={i}>
-                      <line x1={s.x} y1={s.y} x2={t.x} y2={t.y} stroke="#10b981" strokeWidth="2" strokeOpacity="0.7" />
-                      <text x={(s.x + t.x) / 2} y={(s.y + t.y) / 2 - 5} fill="#94a3b8" fontSize="9" textAnchor="middle" fontFamily="monospace">
-                        {lk.source_if} ↔ {lk.target_if}
-                      </text>
-                    </g>
-                  );
-                })}
-                {nodes.map((n) => (
-                  <g key={n.id}>
-                    {n.role === "router" || n.role === "l3_switch" ? (
-                      <circle cx={n.x} cy={n.y} r="21" fill="#0f172a" stroke="#38bdf8" strokeWidth="2" />
-                    ) : (
-                      <rect x={n.x - 21} y={n.y - 16} width="42" height="32" rx="5" fill="#0f172a" stroke="#818cf8" strokeWidth="2" />
-                    )}
-                    <text x={n.x} y={n.y + 4} fill="#f8fafc" fontSize="10" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
-                      {n.id}
-                    </text>
-                    <text x={n.x} y={n.y + 32} fill="#64748b" fontSize="9" textAnchor="middle">
-                      {n.hostname}
-                    </text>
-                  </g>
-                ))}
-              </svg>
+              {/* Interactive Drag-and-Drop Cisco Vector Canvas */}
+              <TopologyCanvas nodes={nodes} links={links} editable onMoveNode={moveNode} heightClass="h-60" />
 
               {/* Node List */}
               <div className="space-y-1.5">
@@ -469,33 +480,14 @@ export default function InstructorDashboard() {
                       }}
                       className="col-span-4 px-2 py-1 rounded bg-slate-900 border border-slate-800 font-mono"
                     />
-                    <span className="col-span-2 text-slate-400 uppercase text-[10px]">{n.role}</span>
-                    <input
-                      type="number"
-                      title="Canvas X"
-                      value={n.x}
-                      onChange={(e) => {
-                        const copy = [...nodes];
-                        copy[idx].x = Number(e.target.value);
-                        setNodes(copy);
-                      }}
-                      className="col-span-1 px-1.5 py-1 rounded bg-slate-900 border border-slate-800 text-center"
-                    />
-                    <input
-                      type="number"
-                      title="Canvas Y"
-                      value={n.y}
-                      onChange={(e) => {
-                        const copy = [...nodes];
-                        copy[idx].y = Number(e.target.value);
-                        setNodes(copy);
-                      }}
-                      className="col-span-1 px-1.5 py-1 rounded bg-slate-900 border border-slate-800 text-center"
-                    />
+                    <span className="col-span-3 text-slate-400 uppercase text-[10px] truncate">{n.role}</span>
+                    <span className="col-span-2 text-slate-500 font-mono text-[10px] text-right">
+                      ({n.x},{n.y})
+                    </span>
                     <button
                       type="button"
                       onClick={() => removeNode(n.id)}
-                      className="col-span-2 text-rose-400 hover:text-rose-300 flex justify-end"
+                      className="col-span-1 text-rose-400 hover:text-rose-300 flex justify-end"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -503,9 +495,9 @@ export default function InstructorDashboard() {
                 ))}
               </div>
 
-              {/* Link Wiring Table */}
+              {/* Link & Cable Wiring Table */}
               <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold text-slate-400">Point-to-Point Links ({links.length})</div>
+                <div className="text-[11px] font-semibold text-slate-400">Cables &amp; Logical Tunnels ({links.length})</div>
                 {links.map((lk, idx) => (
                   <div key={idx} className="grid grid-cols-12 gap-1.5 items-center text-xs font-mono">
                     <select
@@ -515,7 +507,7 @@ export default function InstructorDashboard() {
                         copy[idx].source_node = e.target.value;
                         setLinks(copy);
                       }}
-                      className="col-span-2 px-1.5 py-1 rounded bg-slate-900 border border-slate-800"
+                      className="col-span-2 px-1 py-1 rounded bg-slate-900 border border-slate-800"
                     >
                       {nodes.map((n) => (
                         <option key={n.id} value={n.id}>{n.id}</option>
@@ -528,9 +520,21 @@ export default function InstructorDashboard() {
                         copy[idx].source_if = e.target.value;
                         setLinks(copy);
                       }}
-                      className="col-span-3 px-2 py-1 rounded bg-slate-900 border border-slate-800"
+                      className="col-span-2 px-1.5 py-1 rounded bg-slate-900 border border-slate-800"
                     />
-                    <span className="col-span-1 text-center text-slate-500">↔</span>
+                    <select
+                      value={lk.link_type || "patch"}
+                      onChange={(e) => {
+                        const copy = [...links];
+                        copy[idx].link_type = e.target.value;
+                        setLinks(copy);
+                      }}
+                      className="col-span-3 px-1 py-1 rounded bg-slate-900 border border-slate-800 text-[10px] font-sans text-emerald-300"
+                    >
+                      {LINK_TYPES.map((lt) => (
+                        <option key={lt.id} value={lt.id}>{lt.label}</option>
+                      ))}
+                    </select>
                     <select
                       value={lk.target_node}
                       onChange={(e) => {
@@ -538,7 +542,7 @@ export default function InstructorDashboard() {
                         copy[idx].target_node = e.target.value;
                         setLinks(copy);
                       }}
-                      className="col-span-2 px-1.5 py-1 rounded bg-slate-900 border border-slate-800"
+                      className="col-span-2 px-1 py-1 rounded bg-slate-900 border border-slate-800"
                     >
                       {nodes.map((n) => (
                         <option key={n.id} value={n.id}>{n.id}</option>
@@ -551,7 +555,7 @@ export default function InstructorDashboard() {
                         copy[idx].target_if = e.target.value;
                         setLinks(copy);
                       }}
-                      className="col-span-3 px-2 py-1 rounded bg-slate-900 border border-slate-800"
+                      className="col-span-2 px-1.5 py-1 rounded bg-slate-900 border border-slate-800"
                     />
                     <button
                       type="button"
