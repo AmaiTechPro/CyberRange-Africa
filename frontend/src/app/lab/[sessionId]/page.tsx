@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { api } from "@/lib/api";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { CheckCircle, Square, Award, Network, Terminal as TermIcon, BookOpen, Cpu } from "lucide-react";
 
 const TerminalEmulator = dynamic(() => import("@/components/TerminalEmulator"), { ssr: false });
@@ -22,6 +24,33 @@ interface TopoLink {
   source_if: string;
   target_node: string;
   target_if: string;
+}
+
+function FormattedInstructions({ content, compact = false }: { content: string; compact?: boolean }) {
+  return (
+    <div className={compact ? "text-xs text-slate-300 space-y-2 leading-relaxed" : "text-sm text-slate-300 space-y-3 leading-relaxed"}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          h1: ({ children }) => <h1 className="text-base font-bold text-slate-100 border-b border-slate-800 pb-1.5 mb-2">{children}</h1>,
+          h2: ({ children }) => <h2 className="text-sm font-bold text-emerald-400 mt-3 mb-1.5">{children}</h2>,
+          h3: ({ children }) => <h3 className="text-sm font-bold text-slate-100 bg-slate-900/90 border border-slate-800 rounded-lg px-3 py-2 mb-2">{children}</h3>,
+          ol: ({ children }) => <ol className="list-decimal list-outside ml-4 space-y-2.5">{children}</ol>,
+          ul: ({ children }) => <ul className="list-disc list-outside ml-4 space-y-1.5">{children}</ul>,
+          li: ({ children }) => <li className="pl-1 text-slate-300">{children}</li>,
+          strong: ({ children }) => <strong className="font-semibold text-emerald-300">{children}</strong>,
+          code: ({ children }) => (
+            <code className="px-1.5 py-0.5 mx-0.5 rounded bg-slate-950 border border-slate-700/80 text-cyan-300 font-mono text-[11px]">
+              {children}
+            </code>
+          ),
+          p: ({ children }) => <p className="text-slate-300 leading-relaxed">{children}</p>,
+        }}
+      >
+        {content || ""}
+      </ReactMarkdown>
+    </div>
+  );
 }
 
 export default function ActiveLabWorkspace() {
@@ -220,9 +249,7 @@ export default function ActiveLabWorkspace() {
                 {/* Compact Instructions Preview beneath Topology */}
                 <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
                   <h3 className="text-xs uppercase tracking-wider text-emerald-400 font-bold mb-2">Mission Objectives</h3>
-                  <pre className="whitespace-pre-wrap font-sans text-xs text-slate-300 leading-relaxed">
-                    {template.instructions_md}
-                  </pre>
+                  <FormattedInstructions content={template.instructions_md} compact />
                 </div>
               </div>
             )}
@@ -230,9 +257,7 @@ export default function ActiveLabWorkspace() {
             {leftTab === "guide" && (
               <div>
                 <h2 className="text-xs uppercase tracking-wider text-emerald-400 font-bold mb-2">Lab Instructions</h2>
-                <pre className="whitespace-pre-wrap font-sans text-sm text-slate-300 leading-relaxed">
-                  {template.instructions_md}
-                </pre>
+                <FormattedInstructions content={template.instructions_md} />
               </div>
             )}
 

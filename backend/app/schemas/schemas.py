@@ -52,6 +52,7 @@ class LabTemplateOut(BaseModel):
     ttl_minutes: int
     max_points: int
     instructions_md: str
+    topology_spec: Dict[str, Any] = {}
 
     class Config:
         from_attributes = True
