@@ -1,6 +1,6 @@
 "use client";
 
-import { TopologyCanvas } from "@/components/TopologyCanvas";
+import { TopologyCanvas, TopoNode, TopoLink } from "@/components/TopologyCanvas";
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -11,22 +11,6 @@ import remarkGfm from "remark-gfm";
 import { CheckCircle, Square, Award, Network, Terminal as TermIcon, BookOpen, Cpu } from "lucide-react";
 
 const TerminalEmulator = dynamic(() => import("@/components/TerminalEmulator"), { ssr: false });
-
-interface TopoNode {
-  id: string;
-  hostname?: string;
-  role?: string;
-  x?: number;
-  y?: number;
-}
-
-interface TopoLink {
-  id?: string;
-  source_node: string;
-  source_if: string;
-  target_node: string;
-  target_if: string;
-}
 
 function FormattedInstructions({ content, compact = false }: { content: string; compact?: boolean }) {
   return (

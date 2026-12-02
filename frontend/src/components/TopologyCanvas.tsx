@@ -4,11 +4,11 @@ import React, { useRef, useState } from "react";
 
 export interface TopoNode {
   id: string;
-  hostname: string;
-  role: string;
+  hostname?: string;
+  role?: string;
   model?: string;
-  x: number;
-  y: number;
+  x?: number;
+  y?: number;
 }
 
 export interface TopoLink {
