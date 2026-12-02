@@ -1,5 +1,6 @@
-import { TopologyCanvas } from "@/components/TopologyCanvas";
 "use client";
+
+import { TopologyCanvas } from "@/components/TopologyCanvas";
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
