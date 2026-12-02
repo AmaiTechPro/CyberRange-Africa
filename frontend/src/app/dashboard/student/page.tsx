@@ -3,17 +3,25 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
-import { Play, Award, Flame, CheckCircle2, Network } from "lucide-react";
+import { Play, Award, Flame, CheckCircle2, Network, Terminal, Square, ArrowRight, AlertTriangle } from "lucide-react";
 
 export default function StudentDashboard() {
   const router = useRouter();
   const [labs, setLabs] = useState<any[]>([]);
   const [stats, setStats] = useState<any>({ xp_points: 0, completed_labs: 0, badges: [] });
+  const [activeSessions, setActiveSessions] = useState<any[]>([]);
   const [category, setCategory] = useState<string>("networking");
   const [launchingId, setLaunchingId] = useState<string | null>(null);
+  const [terminatingId, setTerminatingId] = useState<string | null>(null);
+  const [pendingSwitchLab, setPendingSwitchLab] = useState<any | null>(null);
+
+  const loadActiveSessions = () => {
+    api.get("/labs/sessions/active").then((res) => setActiveSessions(res.data || [])).catch(() => {});
+  };
 
   useEffect(() => {
     api.get("/analytics/student").then((res) => setStats(res.data));
+    loadActiveSessions();
   }, []);
 
   useEffect(() => {
@@ -29,21 +37,47 @@ export default function StudentDashboard() {
     });
   }, [labs]);
 
-  const launchLab = async (templateId: string) => {
-    setLaunchingId(templateId);
+  const activeSession = activeSessions[0] || null;
+
+  const launchLab = async (lab: any, forceReplace = false) => {
+    if (activeSession && activeSession.template_id === lab.id) {
+      router.push(`/lab/${activeSession.id}`);
+      return;
+    }
+    if (activeSession && !forceReplace) {
+      setPendingSwitchLab(lab);
+      return;
+    }
+
+    setPendingSwitchLab(null);
+    setLaunchingId(lab.id);
     try {
-      const { data } = await api.post(`/labs/sessions/start/${templateId}`);
+      const suffix = forceReplace ? "?force_replace=true" : "";
+      const { data } = await api.post(`/labs/sessions/start/${lab.id}${suffix}`);
       router.push(`/lab/${data.id}`);
     } catch (err: any) {
+      loadActiveSessions();
       alert(err.response?.data?.detail || "Failed to provision topology");
     } finally {
       setLaunchingId(null);
     }
   };
 
+  const terminateActiveSession = async (sessionId: string) => {
+    setTerminatingId(sessionId);
+    try {
+      await api.post(`/labs/sessions/${sessionId}/stop`);
+      setActiveSessions((prev) => prev.filter((s) => s.id !== sessionId));
+    } catch {
+      loadActiveSessions();
+    } finally {
+      setTerminatingId(null);
+    }
+  };
+
   return (
     <div className="max-w-7xl mx-auto px-6 py-10">
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-10">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
         <div>
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-400 uppercase tracking-wider mb-1">
             <Network className="w-4 h-4" /> CCNA 200-301 & CCNP Enterprise NetLab Platform
@@ -68,6 +102,75 @@ export default function StudentDashboard() {
           </div>
         </div>
       </div>
+
+      {/* Active Session Banner */}
+      {activeSession && (
+        <div className="mb-8 bg-emerald-950/40 border border-emerald-500/40 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <Terminal className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> Active Lab Pod Running
+              </div>
+              <div className="font-bold text-white">{activeSession.template_title}</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => router.push(`/lab/${activeSession.id}`)}
+              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm flex items-center gap-2 transition"
+            >
+              Resume Lab <ArrowRight className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => terminateActiveSession(activeSession.id)}
+              disabled={terminatingId === activeSession.id}
+              className="px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 font-semibold text-sm flex items-center gap-2 transition disabled:opacity-50"
+            >
+              <Square className="w-3.5 h-3.5" />
+              {terminatingId === activeSession.id ? "Terminating..." : "Terminate Lab"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Switch Lab Confirmation Modal */}
+      {pendingSwitchLab && activeSession && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="max-w-md w-full bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl">
+            <div className="flex items-center gap-3 text-amber-400 mb-3">
+              <AlertTriangle className="w-6 h-6" />
+              <h3 className="text-lg font-bold text-white">Switch Active Lab Environment?</h3>
+            </div>
+            <p className="text-sm text-slate-300 mb-5 leading-relaxed">
+              You currently have <span className="font-semibold text-white">{activeSession.template_title}</span> running. Launching{" "}
+              <span className="font-semibold text-emerald-400">{pendingSwitchLab.title}</span> will terminate your existing pod and unsaved configurations.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2.5 justify-end">
+              <button
+                onClick={() => setPendingSwitchLab(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => router.push(`/lab/${activeSession.id}`)}
+                className="px-4 py-2 rounded-xl bg-slate-800 border border-emerald-500/40 text-emerald-300 hover:bg-slate-700 text-sm font-semibold"
+              >
+                Resume Current
+              </button>
+              <button
+                onClick={() => launchLab(pendingSwitchLab, true)}
+                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-bold"
+              >
+                Terminate & Launch New
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Achievement Badges */}
       {stats.badges?.length > 0 && (
@@ -106,6 +209,7 @@ export default function StudentDashboard() {
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
         {sortedLabs.map((lab) => {
           const nodeCount = lab.topology_spec?.nodes?.length || 1;
+          const isCurrentActive = activeSession?.template_id === lab.id;
           return (
             <div key={lab.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between">
               <div>
@@ -119,12 +223,20 @@ export default function StudentDashboard() {
                 <p className="text-sm text-slate-400 mb-6">{lab.description}</p>
               </div>
               <button
-                onClick={() => launchLab(lab.id)}
+                onClick={() => launchLab(lab)}
                 disabled={launchingId === lab.id}
-                className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold flex items-center justify-center gap-2 transition"
+                className={`w-full py-2.5 rounded-xl font-bold flex items-center justify-center gap-2 transition disabled:opacity-50 ${
+                  isCurrentActive
+                    ? "bg-emerald-400 text-slate-950 ring-2 ring-emerald-300/60"
+                    : "bg-emerald-500 hover:bg-emerald-400 text-slate-950"
+                }`}
               >
                 <Play className="w-4 h-4" />
-                {launchingId === lab.id ? "Provisioning Topology..." : "Launch Lab"}
+                {launchingId === lab.id
+                  ? "Provisioning Topology..."
+                  : isCurrentActive
+                  ? "Resume Active Lab"
+                  : "Launch Lab"}
               </button>
             </div>
           );
