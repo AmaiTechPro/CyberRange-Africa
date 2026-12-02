@@ -149,3 +149,7 @@ app.include_router(phase_d_router, prefix="/api/v1")
 # Additive ENE Phase E Router Mount (Troubleshooting Scenario Engine)
 from app.ene.api.phase_e_router import phase_e_router
 app.include_router(phase_e_router, prefix="/api/v1")
+
+# Additive Academy Engine Router Mount (Domain 1+ Curriculum Framework)
+from app.academy.api.academy_router import academy_router
+app.include_router(academy_router, prefix="/api/v1")
