@@ -37,13 +37,14 @@ class User(Base):
     full_name = Column(String(150), nullable=False)
     hashed_password = Column(String(255), nullable=False)
     role = Column(Enum(UserRole), default=UserRole.STUDENT, nullable=False)
-    country = Column(String(100), default="Kenya")
+    country = Column(String(100), default="Global")
     is_active = Column(Boolean, default=True, nullable=False)
     xp_points = Column(Integer, default=0, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     sessions = relationship("LabSession", back_populates="user")
     badges = relationship("UserBadge", back_populates="user")
+    certificates = relationship("Certificate", back_populates="user")
     audit_logs = relationship("AuditLog", back_populates="user")
 
 class LabTemplate(Base):
@@ -126,3 +127,24 @@ class AuditLog(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
 
     user = relationship("User", back_populates="audit_logs")
+
+class Certificate(Base):
+    __tablename__ = "certificates"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    certificate_number = Column(String(40), unique=True, index=True, nullable=False)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+    credential_type = Column(String(32), default="lab", nullable=False)  # "lab" or future "course"
+    lab_template_id = Column(UUID(as_uuid=True), ForeignKey("lab_templates.id"), nullable=True)
+    course_slug = Column(String(120), nullable=True)
+    recipient_name = Column(String(150), nullable=False)
+    credential_title = Column(String(250), nullable=False)
+    category = Column(String(64), default="networking", nullable=False)
+    score = Column(Integer, default=100, nullable=False)
+    max_points = Column(Integer, default=100, nullable=False)
+    issuer_name = Column(String(150), default="Brian David Amai", nullable=False)
+    issuer_role = Column(String(150), default="Founder & Director", nullable=False)
+    academy_name = Column(String(150), default="CyberRange Academy", nullable=False)
+    issued_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    user = relationship("User", back_populates="certificates")

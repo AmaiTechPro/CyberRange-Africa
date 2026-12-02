@@ -8,7 +8,7 @@ class UserCreate(BaseModel):
     email: EmailStr
     full_name: str = Field(..., min_length=2, max_length=150)
     password: str = Field(..., min_length=8)
-    country: str = "Kenya"
+    country: str = "Global"
     role: UserRole = UserRole.STUDENT
 
 class UserOut(BaseModel):

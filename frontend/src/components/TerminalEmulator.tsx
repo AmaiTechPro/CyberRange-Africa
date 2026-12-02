@@ -41,7 +41,7 @@ export default function TerminalEmulator({ sessionId, node = "R1" }: TerminalPro
     ws.binaryType = "arraybuffer";
 
     ws.onopen = () => {
-      term.writeln(`\x1b[1;32m[CyberRange Africa]\x1b[0m Connected to ${node} console PTY.\r\n`);
+      term.writeln(`\x1b[1;32m[CyberRange Academy]\x1b[0m Connected to ${node} console PTY.\r\n`);
       ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
     };
 

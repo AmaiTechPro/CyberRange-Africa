@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.db.session import AsyncSessionLocal, engine
 from app.models.domain import Base, LabTemplate, LabCategory, Badge
-from app.api.v1 import auth, labs, terminal, analytics, admin
+from app.api.v1 import auth, labs, terminal, analytics, admin, certificates
 from app.services.reaper import container_reaper_loop
 
 async def seed_initial_labs():
@@ -89,7 +89,7 @@ async def seed_initial_labs():
         ]
         db.add_all(seed_labs)
         db.add_all([
-            Badge(code="NET_ARCHITECT", name="Pan-African Net Architect", description="Mastered OSPF/BGP routing labs", category=LabCategory.NETWORKING),
+            Badge(code="NET_ARCHITECT", name="Global Network Architect", description="Mastered OSPF/BGP routing labs", category=LabCategory.NETWORKING),
             Badge(code="RED_TEAMER", name="Offensive Security Operator", description="Completed Kali & OWASP exploitation labs", category=LabCategory.CYBERSECURITY),
             Badge(code="SOC_DEFENDER", name="SOC Incident Responder", description="Triaged live SIEM & Wazuh alerts", category=LabCategory.SOC),
         ])
@@ -119,8 +119,9 @@ app.include_router(auth.router, prefix=settings.API_V1_STR)
 app.include_router(labs.router, prefix=settings.API_V1_STR)
 app.include_router(analytics.router, prefix=settings.API_V1_STR)
 app.include_router(admin.router, prefix=settings.API_V1_STR)
+app.include_router(certificates.router, prefix=settings.API_V1_STR)
 app.include_router(terminal.router)
 
 @app.get("/health")
 async def health():
-    return {"status": "healthy", "service": "cyberrange-africa-api"}
+    return {"status": "healthy", "service": "cyberrange-academy-api"}

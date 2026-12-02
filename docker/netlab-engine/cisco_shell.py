@@ -366,7 +366,7 @@ class CiscoIOSShell:
             return self.startup_file.read_text()
         if sub == "version":
             return (
-                f"Cisco IOS XE Software, Version 17.09.04a (CyberRange Africa NetLab Engine)\n"
+                f"Cisco IOS XE Software, Version 17.09.04a (CyberRange Academy NetLab Engine)\n"
                 f"Cisco IOS Software [Cupertino], Virtual XE Software, Version 17.9.4a, RELEASE SOFTWARE\n"
                 f"{self.state['hostname']} uptime is 12 minutes\n"
                 f"Processor board ID CR9K{self.node.upper()}2026"
@@ -710,29 +710,7 @@ class CiscoIOSShell:
                 print()
                 break
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--node", default="R1", help="Target topology node namespace (e.g., R1, SW1, PC1)")
-    parser.add_argument("--init", action="store_true", help="Apply startup commands non-interactively")
-    args = parser.parse_args()
 
-    shell = CiscoIOSShell(args.node)
-    if args.init:
-        startup_cmds = shell.state_dir / "startup_cmds.txt"
-        if startup_cmds.exists():
-            for line in startup_cmds.read_text().splitlines():
-                shell.execute_line(line)
-        shell._save_state()
-        return
-
-    meta = shell.meta
-    if meta.get("role") == "host":
-        os.execvp("ip", ["ip", "netns", "exec", args.node, "/bin/bash"])
-    else:
-        shell.repl()
-
-if __name__ == "__main__":
-    main()
 
 
 # ==============================================================================

@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
-import { Play, Award, Flame, CheckCircle2, Network, Terminal, Square, ArrowRight, AlertTriangle } from "lucide-react";
+import { Play, Award, Flame, CheckCircle2, Network, Terminal, Square, ArrowRight, AlertTriangle, ShieldCheck } from "lucide-react";
+import { CertificateModal, CertificateData } from "@/components/CertificateModal";
 
 export default function StudentDashboard() {
   const router = useRouter();
@@ -14,6 +15,8 @@ export default function StudentDashboard() {
   const [launchingId, setLaunchingId] = useState<string | null>(null);
   const [terminatingId, setTerminatingId] = useState<string | null>(null);
   const [pendingSwitchLab, setPendingSwitchLab] = useState<any | null>(null);
+  const [certificates, setCertificates] = useState<CertificateData[]>([]);
+  const [selectedCert, setSelectedCert] = useState<CertificateData | null>(null);
 
   const loadActiveSessions = () => {
     api.get("/labs/sessions/active").then((res) => setActiveSessions(res.data || [])).catch(() => {});
@@ -21,6 +24,7 @@ export default function StudentDashboard() {
 
   useEffect(() => {
     api.get("/analytics/student").then((res) => setStats(res.data));
+    api.get("/certificates/me").then((res) => setCertificates(res.data || [])).catch(() => {});
     loadActiveSessions();
   }, []);
 
@@ -172,6 +176,36 @@ export default function StudentDashboard() {
         </div>
       )}
 
+            {/* Earned Verifiable Certificates */}
+      {certificates.length > 0 && (
+        <div className="mb-8 bg-slate-900/90 border border-amber-500/30 rounded-2xl p-5">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2 text-sm font-bold text-amber-300">
+              <ShieldCheck className="w-5 h-5" /> Earned Certificates of Completion ({certificates.length})
+            </div>
+            <span className="text-xs text-slate-400">Click any credential to download PNG/PDF or share on LinkedIn</span>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {certificates.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => setSelectedCert(c)}
+                className="text-left p-3.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-emerald-500/50 transition flex items-start justify-between gap-3"
+              >
+                <div>
+                  <div className="text-[11px] font-mono text-emerald-400 mb-0.5">{c.certificate_number}</div>
+                  <div className="font-bold text-sm text-white line-clamp-1">{c.credential_title}</div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    Issued {new Date(c.issued_at).toLocaleDateString()} • {c.score}/{c.max_points} pts
+                  </div>
+                </div>
+                <Award className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Achievement Badges */}
       {stats.badges?.length > 0 && (
         <div className="mb-8 flex flex-wrap gap-3">
@@ -242,6 +276,9 @@ export default function StudentDashboard() {
           );
         })}
       </div>
+      {selectedCert && (
+        <CertificateModal cert={selectedCert} onClose={() => setSelectedCert(null)} />
+      )}
     </div>
   );
 }

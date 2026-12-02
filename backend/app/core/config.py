@@ -1,7 +1,10 @@
 from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
-    PROJECT_NAME: str = "CyberRange Africa"
+    PROJECT_NAME: str = "CyberRange Academy"
+    ACADEMY_NAME: str = "CyberRange Academy"
+    ACADEMY_ISSUER_NAME: str = "Brian David Amai"
+    ACADEMY_ISSUER_ROLE: str = "Founder & Director"
     API_V1_STR: str = "/api/v1"
     SECRET_KEY: str = "CHANGE_ME_IN_PRODUCTION_32_BYTE_HEX_KEY"
     ALGORITHM: str = "HS256"

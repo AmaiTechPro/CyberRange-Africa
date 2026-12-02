@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Navbar from "@/components/Navbar";
 
 export const metadata: Metadata = {
-  title: "CyberRange Africa | Cloud Cybersecurity & Networking Labs",
+  title: "CyberRange Academy | Global Cloud Networking & Cybersecurity Labs",
   description: "Browser-based ephemeral labs for Networking, Cybersecurity, Linux, DevOps, and SOC Analysts across Africa.",
 };
 

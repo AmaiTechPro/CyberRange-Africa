@@ -13,6 +13,7 @@ from app.core.security import get_current_user, require_instructor
 from app.core.config import settings
 from app.services.lab_orchestrator import orchestrator
 from app.services.grading_engine import grading_engine
+from app.api.v1.certificates import issue_certificate_for_completion, serialize_certificate
 
 router = APIRouter(prefix="/labs", tags=["Labs & Orchestration"])
 
@@ -222,6 +223,20 @@ async def grade_lab_session(
             )
             if not existing_ub.scalar_one_or_none():
                 db.add(UserBadge(user_id=user.id, badge_id=badge.id))
+
+        cert = await issue_certificate_for_completion(
+            db=db,
+            user=user,
+            credential_title=template.title,
+            category=template.category.value if hasattr(template.category, "value") else str(template.category),
+            score=session.score,
+            max_points=template.max_points,
+            credential_type="lab",
+            lab_template_id=template.id,
+        )
+        details = dict(session.grading_details or {})
+        details["certificate"] = serialize_certificate(cert)
+        session.grading_details = details
 
     await db.commit()
     await db.refresh(session)

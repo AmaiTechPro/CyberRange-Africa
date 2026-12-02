@@ -1,0 +1,116 @@
+import secrets
+from datetime import datetime
+from typing import Optional
+from uuid import UUID
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.security import get_current_user
+from app.db.session import get_db
+from app.models.domain import Certificate, LabTemplate, User
+
+router = APIRouter(prefix="/certificates", tags=["Certificates & Credentials"])
+
+
+def serialize_certificate(cert: Certificate) -> dict:
+    return {
+        "id": str(cert.id),
+        "certificate_number": cert.certificate_number,
+        "credential_type": cert.credential_type,
+        "lab_template_id": str(cert.lab_template_id) if cert.lab_template_id else None,
+        "course_slug": cert.course_slug,
+        "recipient_name": cert.recipient_name,
+        "credential_title": cert.credential_title,
+        "category": cert.category,
+        "score": cert.score,
+        "max_points": cert.max_points,
+        "issuer_name": cert.issuer_name,
+        "issuer_role": cert.issuer_role,
+        "academy_name": cert.academy_name,
+        "issued_at": cert.issued_at.isoformat() if cert.issued_at else None,
+    }
+
+
+async def issue_certificate_for_completion(
+    db: AsyncSession,
+    user: User,
+    credential_title: str,
+    category: str,
+    score: int,
+    max_points: int,
+    credential_type: str = "lab",
+    lab_template_id: Optional[UUID] = None,
+    course_slug: Optional[str] = None,
+) -> Certificate:
+    """Idempotently issue a verifiable certificate for a lab now or a course/track later."""
+    stmt = select(Certificate).where(
+        Certificate.user_id == user.id,
+        Certificate.credential_type == credential_type,
+    )
+    if lab_template_id:
+        stmt = stmt.where(Certificate.lab_template_id == lab_template_id)
+    elif course_slug:
+        stmt = stmt.where(Certificate.course_slug == course_slug)
+
+    existing = (await db.execute(stmt)).scalar_one_or_none()
+    if existing:
+        if score > existing.score:
+            existing.score = score
+            existing.issued_at = datetime.utcnow()
+        existing.recipient_name = user.full_name
+        return existing
+
+    year = datetime.utcnow().year
+    cert_num = f"CRA-{year}-{secrets.token_hex(4).upper()}"
+    cert = Certificate(
+        certificate_number=cert_num,
+        user_id=user.id,
+        credential_type=credential_type,
+        lab_template_id=lab_template_id,
+        course_slug=course_slug,
+        recipient_name=user.full_name,
+        credential_title=credential_title,
+        category=category,
+        score=score,
+        max_points=max_points,
+        issuer_name=settings.ACADEMY_ISSUER_NAME,
+        issuer_role=settings.ACADEMY_ISSUER_ROLE,
+        academy_name=settings.ACADEMY_NAME,
+        issued_at=datetime.utcnow(),
+    )
+    db.add(cert)
+    await db.flush()
+    return cert
+
+
+@router.get("/me")
+async def list_my_certificates(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    res = await db.execute(
+        select(Certificate)
+        .where(Certificate.user_id == user.id)
+        .order_by(Certificate.issued_at.desc())
+    )
+    return [serialize_certificate(c) for c in res.scalars().all()]
+
+
+@router.get("/verify/{certificate_number}")
+async def verify_certificate_public(
+    certificate_number: str,
+    db: AsyncSession = Depends(get_db),
+):
+    clean_num = certificate_number.strip().upper()
+    res = await db.execute(
+        select(Certificate).where(Certificate.certificate_number == clean_num)
+    )
+    cert = res.scalar_one_or_none()
+    if not cert:
+        raise HTTPException(status_code=404, detail="Certificate ID not found in registry")
+    return {
+        "valid": True,
+        "certificate": serialize_certificate(cert),
+    }

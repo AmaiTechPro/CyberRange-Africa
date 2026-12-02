@@ -17,7 +17,7 @@ export default function Navbar() {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
 
-  const isPublicPage = pathname === "/" || pathname === "/login" || pathname === "/register";
+  const isPublicPage = pathname === "/" || pathname === "/login" || pathname === "/register" || pathname?.startsWith("/verify");
 
   useEffect(() => {
     if (isPublicPage) return;
@@ -57,7 +57,7 @@ export default function Navbar() {
         <div className="flex items-center gap-6">
           <Link href={dashboardHref} className="flex items-center gap-2 font-bold text-slate-100">
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-            <span>CyberRange Africa</span>
+            <span>CyberRange Academy</span>
           </Link>
           <nav className="hidden sm:flex items-center gap-4 text-sm">
             <Link

@@ -1,6 +1,7 @@
 "use client";
 
 import { TopologyCanvas, TopoNode, TopoLink } from "@/components/TopologyCanvas";
+import { CertificateModal, CertificateData } from "@/components/CertificateModal";
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -47,11 +48,15 @@ export default function ActiveLabWorkspace() {
   const [grading, setGrading] = useState(false);
   const [activeNode, setActiveNode] = useState<string>("R1");
   const [mountedNodes, setMountedNodes] = useState<string[]>(["R1"]);
+  const [activeCertificate, setActiveCertificate] = useState<CertificateData | null>(null);
   const [leftTab, setLeftTab] = useState<"guide" | "topology" | "ios-ref">("guide");
 
   useEffect(() => {
     api.get(`/labs/sessions/${sessionId}`).then(async (res) => {
       setSession(res.data);
+      if (res.data?.grading_details?.certificate) {
+        setActiveCertificate(res.data.grading_details.certificate);
+      }
       const tpls = await api.get("/labs/templates");
       const found = tpls.data.find((t: any) => t.id === res.data.template_id);
       setTemplate(found);
@@ -216,9 +221,19 @@ export default function ActiveLabWorkspace() {
             {/* Grading Results */}
             {session.grading_details?.checks && (
               <div className="border-t border-slate-800 pt-4">
-                <h3 className="text-sm font-bold mb-3 flex items-center gap-2">
-                  <Award className="w-4 h-4 text-emerald-400" /> Auto-Grading Verification
-                </h3>
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-sm font-bold flex items-center gap-2">
+                    <Award className="w-4 h-4 text-emerald-400" /> Auto-Grading Verification
+                  </h3>
+                  {session.grading_details?.certificate && (
+                    <button
+                      onClick={() => setActiveCertificate(session.grading_details.certificate)}
+                      className="px-3 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-300 hover:bg-amber-500/30 text-xs font-bold flex items-center gap-1.5"
+                    >
+                      <Award className="w-3.5 h-3.5" /> View Certificate
+                    </button>
+                  )}
+                </div>
                 <div className="space-y-2">
                   {session.grading_details.checks.map((c: any) => (
                     <div
@@ -274,6 +289,9 @@ export default function ActiveLabWorkspace() {
           </div>
         </div>
       </div>
+      {activeCertificate && (
+        <CertificateModal cert={activeCertificate} onClose={() => setActiveCertificate(null)} />
+      )}
     </div>
   );
 }
