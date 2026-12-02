@@ -1,0 +1,1152 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import re
+import readline
+import subprocess
+import sys
+from pathlib import Path
+
+STATE_ROOT = Path("/var/lib/netlab")
+
+EXEC_COMMANDS = {
+    "enable": "Turn on privileged commands",
+    "disable": "Turn off privileged commands",
+    "configure": "Enter configuration mode",
+    "show": "Show running system information",
+    "ping": "Send echo messages",
+    "traceroute": "Trace route to destination",
+    "copy": "Copy from one file to another",
+    "write": "Write running configuration to memory, network, or terminal",
+    "erase": "Erase a filesystem",
+    "reload": "Halt and perform a cold restart",
+    "clear": "Reset functions",
+    "debug": "Debugging functions",
+    "undebug": "Disable debugging functions",
+    "exit": "Exit from the EXEC",
+}
+
+SHOW_SUBCOMMANDS = {
+    "running-config": "Current operating configuration",
+    "startup-config": "Contents of startup configuration",
+    "version": "System hardware and software status",
+    "inventory": "Show the physical inventory",
+    "interfaces": "Interface status and configuration",
+    "ip": "IP information",
+    "ipv6": "IPv6 information",
+    "vlan": "VTP VLAN status",
+    "spanning-tree": "Spanning tree topology",
+    "etherchannel": "EtherChannel information",
+    "cdp": "CDP information",
+    "lldp": "LLDP information",
+    "vrf": "VPN Routing/Forwarding instance information",
+    "standby": "Hot Standby Router Protocol (HSRP) information",
+    "access-lists": "List access lists",
+    "route-map": "route-map information",
+    "port-security": "Show secure port information",
+    "ntp": "Network time protocol",
+}
+
+SHOW_IP_SUBCOMMANDS = {
+    "interface": "IP interface status and configuration",
+    "route": "IP routing table",
+    "ospf": "OSPF information",
+    "eigrp": "IP-EIGRP show commands",
+    "bgp": "BGP information",
+    "nat": "IP NAT information",
+    "dhcp": "Show items in the DHCP database",
+    "ssh": "Information on SSH",
+    "protocols": "IP routing protocol process parameters and statistics",
+}
+
+CONFIG_COMMANDS = {
+    "hostname": "Set system's network name",
+    "enable": "Modify enable password parameters",
+    "service": "Modify use of network based services",
+    "banner": "Define a login banner",
+    "username": "Establish User Name Authentication",
+    "ip": "Global IP configuration subcommands",
+    "ipv6": "Global IPv6 configuration subcommands",
+    "crypto": "Encryption module",
+    "interface": "Select an interface to configure",
+    "router": "Enable a routing process",
+    "vlan": "Vlan commands",
+    "vrf": "VRF commands",
+    "line": "Configure a terminal line",
+    "access-list": "Add an access list entry",
+    "route-map": "Create route-map or enter route-map command mode",
+    "spanning-tree": "Spanning Tree Subsystem",
+    "ntp": "Configure NTP",
+    "logging": "Modify message logging facilities",
+    "snmp-server": "Modify SNMP engine parameters",
+    "no": "Negate a command or set its defaults",
+    "do": "To run exec commands in config mode",
+    "exit": "Exit from configure mode",
+    "end": "Exit from configure mode",
+}
+
+def canonical_if(raw_if: str) -> str:
+    s = raw_if.strip()
+    m = re.match(r"^(gi|gigabitethernet|fa|fastethernet|te|tengigabitethernet|lo|loopback|tu|tunnel|po|port-channel|vl|vlan)\s*([\d/\.]+)$", s, re.I)
+    if not m:
+        return s
+    prefix, num = m.group(1).lower(), m.group(2)
+    if prefix.startswith("gi"):
+        return f"GigabitEthernet{num}"
+    if prefix.startswith("fa"):
+        return f"FastEthernet{num}"
+    if prefix.startswith("te"):
+        return f"TenGigabitEthernet{num}"
+    if prefix.startswith("lo"):
+        return f"Loopback{num}"
+    if prefix.startswith("tu"):
+        return f"Tunnel{num}"
+    if prefix.startswith("po"):
+        return f"Port-channel{num}"
+    if prefix.startswith("vl"):
+        return f"Vlan{num}"
+    return s
+
+def linux_if(cisco_if: str) -> str:
+    return (
+        cisco_if.replace("GigabitEthernet", "Gi")
+        .replace("FastEthernet", "Fa")
+        .replace("TenGigabitEthernet", "Te")
+        .replace("Loopback", "Lo")
+        .replace("Tunnel", "Tu")
+        .replace("Port-channel", "Po")
+        .replace("/", "_")
+    )
+
+def cidr_from_mask(mask: str) -> int:
+    if mask.startswith("/"):
+        return int(mask[1:])
+    return sum(bin(int(x)).count("1") for x in mask.split("."))
+
+class CiscoIOSShell:
+    def __init__(self, node: str):
+        self.node = node
+        self.state_dir = STATE_ROOT / node
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        self.state_file = self.state_dir / "ios_state.json"
+        self.startup_file = self.state_dir / "startup_state.json"
+        self.meta_file = self.state_dir / "meta.json"
+        self.meta = json.loads(self.meta_file.read_text()) if self.meta_file.exists() else {"hostname": node, "role": "router"}
+
+        self.mode = "priv"  # user, priv, config, config-if, config-router, config-line, config-vrf, config-route-map, config-nacl
+        self.ctx_name = ""
+        self.state = self._load_state()
+
+    def _default_state(self) -> dict:
+        return {
+            "hostname": self.meta.get("hostname", self.node),
+            "enable_secret": None,
+            "service_password_encryption": False,
+            "banner_motd": None,
+            "domain_name": None,
+            "rsa_modulus": None,
+            "ssh_version": 2,
+            "users": {},
+            "vrfs": {},
+            "vlans": {"1": {"name": "default", "state": "active"}},
+            "interfaces": {},
+            "static_routes": [],
+            "dhcp_excluded": [],
+            "dhcp_pools": {},
+            "acls": {},
+            "route_maps": {},
+            "prefix_lists": {},
+            "stp_mode": "rapid-pvst",
+            "stp_priority": {},
+            "line_con": {"password": None, "login": None, "logging_sync": False, "exec_timeout": "10 0"},
+            "line_vty": {"password": None, "login": None, "transport_input": "ssh", "logging_sync": False, "exec_timeout": "10 0"},
+        }
+
+    def _load_state(self) -> dict:
+        if self.state_file.exists():
+            return json.loads(self.state_file.read_text())
+        st = self._default_state()
+        self.state_file.write_text(json.dumps(st, indent=2))
+        return st
+
+    def _save_state(self):
+        self.state_file.write_text(json.dumps(self.state, indent=2))
+
+    def netns_exec(self, cmd: list[str]) -> subprocess.CompletedProcess:
+        return subprocess.run(["ip", "netns", "exec", self.node] + cmd, text=True, capture_output=True)
+
+    def vtysh_exec(self, commands: list[str]) -> str:
+        args = ["vtysh", "-N", self.node]
+        for c in commands:
+            args += ["-c", c]
+        res = subprocess.run(args, text=True, capture_output=True)
+        return (res.stdout + res.stderr).strip()
+
+    def prompt(self) -> str:
+        h = self.state["hostname"]
+        mapping = {
+            "user": f"{h}>",
+            "priv": f"{h}#",
+            "config": f"{h}(config)#",
+            "config-if": f"{h}(config-if)#",
+            "config-router": f"{h}(config-router)#",
+            "config-line": f"{h}(config-line)#",
+            "config-vrf": f"{h}(config-vrf)#",
+            "config-route-map": f"{h}(config-route-map)#",
+            "config-nacl": f"{h}(config-ext-nacl)#",
+        }
+        return mapping.get(self.mode, f"{h}#")
+
+    def resolve_prefix(self, token: str, candidates: dict[str, str]) -> tuple[str | None, str | None]:
+        low = token.lower()
+        if low in candidates:
+            return low, None
+        matches = [k for k in candidates if k.startswith(low)]
+        if len(matches) == 1:
+            return matches[0], None
+        if len(matches) > 1:
+            return None, f'% Ambiguous command:  "{token}"'
+        return None, None
+
+    def syntax_error(self, line: str, bad_token: str = ""):
+        offset = len(self.prompt()) + (line.find(bad_token) if bad_token and bad_token in line else 0)
+        print(" " * offset + "^")
+        print("% Invalid input detected at '^' marker.")
+
+    def apply_pipe(self, text: str, pipe_expr: str | None) -> str:
+        if not pipe_expr:
+            return text
+        parts = pipe_expr.strip().split(" ", 1)
+        op = parts[0].lower()
+        pattern = parts[1].strip() if len(parts) > 1 else ""
+        lines = text.splitlines()
+        if op.startswith("i"):  # include
+            return "\n".join(l for l in lines if pattern in l)
+        if op.startswith("e"):  # exclude
+            return "\n".join(l for l in lines if pattern not in l)
+        if op.startswith("b"):  # begin
+            for i, l in enumerate(lines):
+                if pattern in l:
+                    return "\n".join(lines[i:])
+            return ""
+        if op.startswith("s"):  # section
+            out, capture = [], False
+            for l in lines:
+                if not l.startswith(" ") and pattern in l:
+                    capture = True
+                elif not l.startswith(" ") and l != "!" and capture:
+                    capture = False
+                if capture:
+                    out.append(l)
+            return "\n".join(out)
+        return text
+
+    def render_running_config(self) -> str:
+        st = self.state
+        out = [
+            "Building configuration...",
+            "",
+            "Current configuration :",
+            "!",
+            "version 17.9",
+            "service timestamps debug datetime msec",
+            "service timestamps log datetime msec",
+            "service password-encryption" if st["service_password_encryption"] else "no service password-encryption",
+            "!",
+            f"hostname {st['hostname']}",
+            "!",
+        ]
+        if st["enable_secret"]:
+            out.append(f"enable secret 9 $9$cr${st['enable_secret']}")
+        for vrf_name, vdata in st["vrfs"].items():
+            out.append(f"vrf definition {vrf_name}")
+            if vdata.get("rd"):
+                out.append(f" rd {vdata['rd']}")
+            out.append(" address-family ipv4\n exit-address-family\n!")
+        if st["domain_name"]:
+            out.append(f"ip domain-name {st['domain_name']}")
+        if st["rsa_modulus"]:
+            out.append(f"crypto key generate rsa modulus {st['rsa_modulus']}")
+        out.append(f"ip ssh version {st['ssh_version']}")
+        for u, info in st["users"].items():
+            out.append(f"username {u} privilege {info['priv']} secret 9 $9$cr${info['secret']}")
+        if st["banner_motd"]:
+            out.append(f"banner motd ^{st['banner_motd']}^")
+        out.append("!")
+        out.append(f"spanning-tree mode {st['stp_mode']}")
+        for vid, vinfo in sorted(st["vlans"].items(), key=lambda x: int(x[0])):
+            if vid != "1":
+                out.append(f"vlan {vid}\n name {vinfo['name']}")
+        out.append("!")
+        for if_name, icfg in sorted(st["interfaces"].items()):
+            out.append(f"interface {if_name}")
+            if icfg.get("description"):
+                out.append(f" description {icfg['description']}")
+            if icfg.get("vrf"):
+                out.append(f" vrf forwarding {icfg['vrf']}")
+            if icfg.get("encapsulation"):
+                out.append(f" encapsulation dot1Q {icfg['encapsulation']}")
+            if icfg.get("switchport_mode"):
+                out.append(f" switchport mode {icfg['switchport_mode']}")
+            if icfg.get("access_vlan"):
+                out.append(f" switchport access vlan {icfg['access_vlan']}")
+            if icfg.get("trunk_allowed"):
+                out.append(f" switchport trunk allowed vlan {icfg['trunk_allowed']}")
+            if icfg.get("trunk_native"):
+                out.append(f" switchport trunk native vlan {icfg['trunk_native']}")
+            if icfg.get("portfast"):
+                out.append(" spanning-tree portfast")
+            if icfg.get("bpduguard"):
+                out.append(" spanning-tree bpduguard enable")
+            if icfg.get("ip_address"):
+                out.append(f" ip address {icfg['ip_address']} {icfg['subnet_mask']}")
+            if icfg.get("ipv6_address"):
+                out.append(f" ipv6 address {icfg['ipv6_address']}")
+            if icfg.get("hsrp_ip"):
+                out.append(f" standby {icfg.get('hsrp_group', 1)} ip {icfg['hsrp_ip']}")
+                if icfg.get("hsrp_priority"):
+                    out.append(f" standby {icfg.get('hsrp_group', 1)} priority {icfg['hsrp_priority']}")
+            if icfg.get("nat"):
+                out.append(f" ip nat {icfg['nat']}")
+            if icfg.get("acl_in"):
+                out.append(f" ip access-group {icfg['acl_in']} in")
+            if icfg.get("acl_out"):
+                out.append(f" ip access-group {icfg['acl_out']} out")
+            if icfg.get("shutdown", False):
+                out.append(" shutdown")
+            else:
+                out.append(" no shutdown")
+            out.append("!")
+
+        # Merge live FRRouting dynamic routing config (OSPF, EIGRP, BGP, Route-Maps, Prefix-Lists)
+        frr_cfg = self.vtysh_exec(["show running-config"])
+        for line in frr_cfg.splitlines():
+            if line.startswith(("router ", "ip route ", "ipv6 route ", "ip prefix-list ", "route-map ", " ", "!")):
+                out.append(line)
+
+        out.extend([
+            "line con 0",
+            f" exec-timeout {st['line_con']['exec_timeout']}",
+        ])
+        if st["line_con"]["logging_sync"]:
+            out.append(" logging synchronous")
+        if st["line_con"]["password"]:
+            out.append(f" password {st['line_con']['password']}")
+        if st["line_con"]["login"]:
+            out.append(f" {st['line_con']['login']}")
+
+        out.extend([
+            "line vty 0 4",
+            f" exec-timeout {st['line_vty']['exec_timeout']}",
+        ])
+        if st["line_vty"]["logging_sync"]:
+            out.append(" logging synchronous")
+        if st["line_vty"]["login"]:
+            out.append(f" {st['line_vty']['login']}")
+        out.append(f" transport input {st['line_vty']['transport_input']}")
+        out.append("!\nend")
+        return "\n".join(out)
+
+    def handle_show(self, args: list[str]) -> str:
+        if not args:
+            return "% Incomplete command."
+        sub, err = self.resolve_prefix(args[0], SHOW_SUBCOMMANDS)
+        if err:
+            return err
+        if not sub:
+            self.syntax_error("show " + " ".join(args), args[0])
+            return ""
+
+        if sub == "running-config":
+            return self.render_running_config()
+        if sub == "startup-config":
+            if not self.startup_file.exists():
+                return "startup-config is not present"
+            return self.startup_file.read_text()
+        if sub == "version":
+            return (
+                f"Cisco IOS XE Software, Version 17.09.04a (CyberRange Africa NetLab Engine)\n"
+                f"Cisco IOS Software [Cupertino], Virtual XE Software, Version 17.9.4a, RELEASE SOFTWARE\n"
+                f"{self.state['hostname']} uptime is 12 minutes\n"
+                f"Processor board ID CR9K{self.node.upper()}2026"
+            )
+        if sub == "vlan":
+            lines = ["VLAN Name                             Status    Ports", "---- -------------------------------- --------- -------------------------------"]
+            for vid, v in sorted(self.state["vlans"].items(), key=lambda x: int(x[0])):
+                ports = [k for k, ic in self.state["interfaces"].items() if str(ic.get("access_vlan")) == vid]
+                lines.append(f"{vid:<4} {v['name']:<32} active    {', '.join(ports)}")
+            return "\n".join(lines)
+        if sub == "spanning-tree":
+            return self.netns_exec(["bridge", "-d", "link"]).stdout or f"Spanning tree enabled protocol {self.state['stp_mode']}"
+        if sub == "interfaces":
+            return self.netns_exec(["ip", "-s", "link"]).stdout
+        if sub == "ip":
+            if len(args) < 2:
+                return "% Incomplete command."
+            ip_sub, ip_err = self.resolve_prefix(args[1], SHOW_IP_SUBCOMMANDS)
+            if ip_err:
+                return ip_err
+            if ip_sub == "interface" and len(args) >= 3 and args[2].lower().startswith("br"):
+                raw = self.netns_exec(["ip", "-4", "-br", "addr"]).stdout
+                hdr = "Interface              IP-Address      OK? Method Status                Protocol\n"
+                rows = []
+                for line in raw.splitlines():
+                    parts = line.split()
+                    ifname = parts[0]
+                    status = "up" if "UP" in parts[1] else "administratively down"
+                    ip_addr = parts[2].split("/")[0] if len(parts) > 2 else "unassigned"
+                    rows.append(f"{ifname:<22} {ip_addr:<15} YES manual {status:<21} up")
+                return hdr + "\n".join(rows)
+            if ip_sub == "route":
+                return self.vtysh_exec(["show ip route"]) or self.netns_exec(["ip", "-4", "route"]).stdout
+            if ip_sub in ("ospf", "eigrp", "bgp", "protocols"):
+                return self.vtysh_exec(["show " + " ".join(args)])
+            if ip_sub == "ssh":
+                enabled = "Enabled" if (self.state["domain_name"] and self.state["rsa_modulus"]) else "Disabled"
+                return f"SSH {enabled} - version {self.state['ssh_version']}\nModulus size : {self.state['rsa_modulus'] or 0} bits"
+        return self.vtysh_exec(["show " + " ".join(args)])
+
+    def handle_config_interface(self, cmd: str, low: str):
+        ifname = self.ctx_name
+        lif = linux_if(ifname)
+        icfg = self.state["interfaces"].setdefault(ifname, {})
+
+        if low.startswith("description "):
+            icfg["description"] = cmd.split(" ", 1)[1]
+        elif low.startswith("vrf forwarding "):
+            vrf = cmd.split()[-1]
+            icfg["vrf"] = vrf
+            self.netns_exec(["ip", "link", "set", lif, "master", vrf])
+        elif low.startswith("encapsulation dot1q "):
+            vlan_id = int(cmd.split()[-1])
+            icfg["encapsulation"] = vlan_id
+            parent, sub = lif.split(".")
+            self.netns_exec(["ip", "link", "add", "link", parent, "name", lif, "type", "vlan", "id", str(vlan_id)])
+            self.netns_exec(["ip", "link", "set", lif, "up"])
+        elif low.startswith("ip address "):
+            parts = cmd.split()
+            if len(parts) >= 4:
+                ip_addr, mask = parts[2], parts[3]
+                cidr = cidr_from_mask(mask)
+                icfg["ip_address"] = ip_addr
+                icfg["subnet_mask"] = mask
+                if lif.startswith("Lo"):
+                    self.netns_exec(["ip", "link", "add", lif, "type", "dummy"])
+                    self.netns_exec(["ip", "link", "set", lif, "up"])
+                self.netns_exec(["ip", "-4", "addr", "flush", "dev", lif])
+                self.netns_exec(["ip", "addr", "add", f"{ip_addr}/{cidr}", "dev", lif])
+        elif low.startswith("ipv6 address "):
+            ipv6_cidr = cmd.split()[2]
+            icfg["ipv6_address"] = ipv6_cidr
+            self.netns_exec(["ip", "-6", "addr", "add", ipv6_cidr, "dev", lif])
+        elif low == "no shutdown":
+            icfg["shutdown"] = False
+            self.netns_exec(["ip", "link", "set", lif, "up"])
+        elif low == "shutdown":
+            icfg["shutdown"] = True
+            self.netns_exec(["ip", "link", "set", lif, "down"])
+        elif low.startswith("switchport mode "):
+            smode = cmd.split()[-1].lower()
+            icfg["switchport_mode"] = smode
+            if smode == "trunk":
+                self.netns_exec(["bridge", "vlan", "add", "dev", lif, "vid", "2-4094"])
+        elif low.startswith("switchport access vlan "):
+            vid = int(cmd.split()[-1])
+            icfg["access_vlan"] = vid
+            self.netns_exec(["bridge", "vlan", "del", "dev", lif, "vid", "1"])
+            self.netns_exec(["bridge", "vlan", "add", "dev", lif, "vid", str(vid), "pvid", "untagged"])
+        elif low.startswith("switchport trunk native vlan "):
+            nvid = int(cmd.split()[-1])
+            icfg["trunk_native"] = nvid
+            self.netns_exec(["bridge", "vlan", "add", "dev", lif, "vid", str(nvid), "pvid", "untagged"])
+        elif low.startswith("switchport trunk allowed vlan "):
+            allowed = cmd.split()[-1]
+            icfg["trunk_allowed"] = allowed
+            self.netns_exec(["bridge", "vlan", "add", "dev", lif, "vid", allowed])
+        elif low == "spanning-tree portfast":
+            icfg["portfast"] = True
+            self.netns_exec(["bridge", "link", "set", "dev", lif, "fast", "on"])
+        elif low == "spanning-tree bpduguard enable":
+            icfg["bpduguard"] = True
+            self.netns_exec(["bridge", "link", "set", "dev", lif, "guard", "on"])
+        elif low.startswith("standby ") and " ip " in low:
+            parts = cmd.split()
+            grp = int(parts[1])
+            vip = parts[parts.index("ip") + 1]
+            icfg["hsrp_group"] = grp
+            icfg["hsrp_ip"] = vip
+            self.netns_exec(["ip", "addr", "add", f"{vip}/24", "dev", lif])
+        elif low.startswith("standby ") and " priority " in low:
+            parts = cmd.split()
+            icfg["hsrp_priority"] = int(parts[parts.index("priority") + 1])
+        elif low.startswith("ip nat "):
+            icfg["nat"] = cmd.split(" ", 2)[2]
+        elif low.startswith("ip access-group "):
+            parts = cmd.split()
+            direction = parts[-1].lower()
+            icfg[f"acl_{direction}"] = parts[2]
+        else:
+            out = self.vtysh_exec(["configure terminal", f"interface {lif}", cmd])
+            if out:
+                print(out)
+
+    def execute_line(self, raw_line: str) -> bool:
+        pipe_expr = None
+        if "|" in raw_line:
+            raw_line, pipe_expr = raw_line.split("|", 1)
+
+        cmd = re.sub(r"\s+", " ", raw_line.strip())
+        if not cmd:
+            return True
+        low = cmd.lower()
+
+        if low in ("exit", "quit"):
+            if self.mode in ("config-if", "config-router", "config-line", "config-vrf", "config-route-map", "config-nacl"):
+                self.mode = "config"
+            elif self.mode == "config":
+                self.mode = "priv"
+            elif self.mode == "priv":
+                self.mode = "user"
+            else:
+                return False
+            return True
+
+        if low == "end" and self.mode != "priv":
+            self.mode = "priv"
+            return True
+
+        # Context-sensitive '?' help
+        if cmd.endswith("?"):
+            prefix = cmd[:-1].strip().lower()
+            table = EXEC_COMMANDS if self.mode in ("user", "priv") else CONFIG_COMMANDS
+            if self.mode in ("user", "priv") and prefix.startswith("show"):
+                parts = prefix.split()
+                if len(parts) == 1:
+                    table = SHOW_SUBCOMMANDS
+                elif len(parts) >= 2 and parts[1].startswith("ip"):
+                    table = SHOW_IP_SUBCOMMANDS
+            for k, desc in table.items():
+                if not prefix or k.startswith(prefix.split()[-1]):
+                    print(f"  {k:<22} {desc}")
+            return True
+
+        # Handle 'do <exec_cmd>' inside any config submode
+        if self.mode.startswith("config") and low.startswith("do "):
+            saved_mode = self.mode
+            self.mode = "priv"
+            self.execute_line(cmd[3:] + (f" | {pipe_expr}" if pipe_expr else ""))
+            self.mode = saved_mode
+            return True
+
+        if self.mode in ("user", "priv"):
+            parts = cmd.split()
+            verb, err = self.resolve_prefix(parts[0], EXEC_COMMANDS)
+            if err:
+                print(err)
+                return True
+            if not verb:
+                self.syntax_error(cmd, parts[0])
+                return True
+
+            if verb == "enable":
+                self.mode = "priv"
+            elif verb == "disable":
+                self.mode = "user"
+            elif verb == "configure":
+                if self.mode != "priv":
+                    print("% Invalid input detected at '^' marker.")
+                else:
+                    self.mode = "config"
+            elif verb == "show":
+                out = self.handle_show(parts[1:])
+                print(self.apply_pipe(out, pipe_expr))
+            elif verb in ("ping", "traceroute"):
+                if len(parts) < 2:
+                    print("% Incomplete command.")
+                else:
+                    target = parts[1]
+                    tool = ["ping", "-c", "4", target] if verb == "ping" else ["traceroute", "-n", target]
+                    res = self.netns_exec(tool)
+                    print(res.stdout or res.stderr)
+            elif verb in ("write", "copy"):
+                self._save_state()
+                self.startup_file.write_text(self.render_running_config())
+                self.vtysh_exec(["write memory"])
+                print("Building configuration...\n[OK]")
+            elif verb == "erase":
+                if self.startup_file.exists():
+                    self.startup_file.unlink()
+                print("Erasing the nvram filesystem will remove all configuration files! [OK]")
+            elif verb == "reload":
+                print("Proceed with reload? [confirm]\nReloading node state...")
+            return True
+
+        if self.mode == "config":
+            if low.startswith("hostname "):
+                self.state["hostname"] = cmd.split(" ", 1)[1]
+            elif low.startswith("enable secret "):
+                self.state["enable_secret"] = cmd.split()[-1]
+            elif low == "service password-encryption":
+                self.state["service_password_encryption"] = True
+            elif low.startswith("banner motd "):
+                self.state["banner_motd"] = cmd.split(" ", 2)[2].strip("#^")
+            elif low.startswith("ip domain-name ") or low.startswith("ip domain name "):
+                self.state["domain_name"] = cmd.split()[-1]
+            elif low.startswith("crypto key generate rsa"):
+                m = re.search(r"modulus\s+(\d+)", low)
+                bits = int(m.group(1)) if m else 2048
+                self.state["rsa_modulus"] = bits
+                print(f"% Generating {bits} bit RSA keys, keys will be non-exportable...\n[OK]")
+            elif low.startswith("ip ssh version "):
+                self.state["ssh_version"] = int(cmd.split()[-1])
+            elif low.startswith("username ") and " secret " in low:
+                parts = cmd.split()
+                uname = parts[1]
+                priv = int(parts[parts.index("privilege") + 1]) if "privilege" in low else 15
+                sec = parts[parts.index("secret") + 1]
+                self.state["users"][uname] = {"priv": priv, "secret": sec}
+            elif low.startswith("vlan "):
+                vid = cmd.split()[1]
+                self.state["vlans"].setdefault(vid, {"name": f"VLAN{int(vid):04d}", "state": "active"})
+                self.netns_exec(["bridge", "vlan", "add", "dev", "br0", "vid", vid, "self"])
+            elif low.startswith("vrf definition "):
+                vrf = cmd.split()[2]
+                self.state["vrfs"].setdefault(vrf, {"table": 1000 + len(self.state["vrfs"]) + 1})
+                tbl = self.state["vrfs"][vrf]["table"]
+                self.netns_exec(["ip", "link", "add", vrf, "type", "vrf", "table", str(tbl)])
+                self.netns_exec(["ip", "link", "set", vrf, "up"])
+                self.ctx_name = vrf
+                self.mode = "config-vrf"
+            elif low.startswith("interface ") or low.startswith("int "):
+                raw_if = cmd.split(" ", 1)[1]
+                self.ctx_name = canonical_if(raw_if)
+                self.state["interfaces"].setdefault(self.ctx_name, {})
+                if self.ctx_name.startswith("Vlan"):
+                    vid = self.ctx_name.replace("Vlan", "")
+                    self.netns_exec(["ip", "link", "add", "link", "br0", "name", self.ctx_name, "type", "vlan", "id", vid])
+                    self.netns_exec(["ip", "link", "set", self.ctx_name, "up"])
+                self.mode = "config-if"
+            elif low.startswith("router "):
+                self.ctx_name = cmd.split(" ", 1)[1]
+                out = self.vtysh_exec(["configure terminal", cmd])
+                if out:
+                    print(out)
+                self.mode = "config-router"
+            elif low.startswith("route-map "):
+                self.ctx_name = cmd.split(" ", 1)[1]
+                self.vtysh_exec(["configure terminal", cmd])
+                self.mode = "config-route-map"
+            elif low.startswith("ip access-list "):
+                self.ctx_name = cmd.split()[-1]
+                self.mode = "config-nacl"
+            elif low.startswith("line con"):
+                self.ctx_name = "con"
+                self.mode = "config-line"
+            elif low.startswith("line vty"):
+                self.ctx_name = "vty"
+                self.mode = "config-line"
+            elif low.startswith("spanning-tree mode "):
+                self.state["stp_mode"] = cmd.split()[-1]
+            else:
+                out = self.vtysh_exec(["configure terminal", cmd])
+                if out:
+                    print(out)
+            self._save_state()
+            return True
+
+        if self.mode == "config-if":
+            self.handle_config_interface(cmd, low)
+            self._save_state()
+            return True
+
+        if self.mode == "config-router":
+            out = self.vtysh_exec(["configure terminal", f"router {self.ctx_name}", cmd])
+            if out:
+                print(out)
+            self._save_state()
+            return True
+
+        if self.mode == "config-route-map":
+            out = self.vtysh_exec(["configure terminal", f"route-map {self.ctx_name}", cmd])
+            if out:
+                print(out)
+            self._save_state()
+            return True
+
+        if self.mode == "config-vrf":
+            if low.startswith("rd "):
+                self.state["vrfs"][self.ctx_name]["rd"] = cmd.split()[1]
+            self._save_state()
+            return True
+
+        if self.mode == "config-line":
+            target = self.state["line_con"] if self.ctx_name == "con" else self.state["line_vty"]
+            if low.startswith("password "):
+                target["password"] = cmd.split(" ", 1)[1]
+            elif low in ("login", "login local"):
+                target["login"] = low
+            elif low == "logging synchronous":
+                target["logging_sync"] = True
+            elif low.startswith("transport input "):
+                target["transport_input"] = cmd.split(" ", 2)[2]
+            elif low.startswith("exec-timeout "):
+                target["exec_timeout"] = cmd.split(" ", 1)[1]
+            self._save_state()
+            return True
+
+        return True
+
+    def repl(self):
+        readline.parse_and_bind("tab: complete")
+        print(f"\nConnected to {self.state['hostname']} ({self.node}) — Cisco IOS-XE / FRRouting NetLab CLI")
+        print("Type '?' for context help, 'configure terminal' to enter config mode.\n")
+        while True:
+            try:
+                line = input(f"{self.prompt()} ")
+                if not self.execute_line(line):
+                    break
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--node", default="R1", help="Target topology node namespace (e.g., R1, SW1, PC1)")
+    parser.add_argument("--init", action="store_true", help="Apply startup commands non-interactively")
+    args = parser.parse_args()
+
+    shell = CiscoIOSShell(args.node)
+    if args.init:
+        startup_cmds = shell.state_dir / "startup_cmds.txt"
+        if startup_cmds.exists():
+            for line in startup_cmds.read_text().splitlines():
+                shell.execute_line(line)
+        shell._save_state()
+        return
+
+    meta = shell.meta
+    if meta.get("role") == "host":
+        os.execvp("ip", ["ip", "netns", "exec", args.node, "/bin/bash"])
+    else:
+        shell.repl()
+
+if __name__ == "__main__":
+    main()
+
+
+# ==============================================================================
+# CISCO PACKET TRACER / VPCS ENDPOINT CLI (PC, Laptop, Server, Phone, Modem)
+# ==============================================================================
+class CiscoEndpointShell:
+    def __init__(self, node: str, meta: dict):
+        self.node = node
+        self.meta = meta
+        self.hostname = meta.get("hostname") or node
+        self.state_dir = STATE_ROOT / node
+        self.state_file = self.state_dir / "endpoint_state.json"
+        self.state = self._load_state()
+
+    def _load_state(self) -> dict:
+        if self.state_file.exists():
+            return json.loads(self.state_file.read_text())
+        return {
+            "interface": "eth0",
+            "ip": "",
+            "mask": "",
+            "cidr": 24,
+            "gateway": "",
+            "dns": "",
+            "dhcp": False,
+        }
+
+    def _save_state(self):
+        self.state_file.write_text(json.dumps(self.state, indent=2))
+
+    def _netns(self, cmd: list[str]) -> subprocess.CompletedProcess:
+        return subprocess.run(["ip", "netns", "exec", self.node] + cmd, text=True, capture_output=True)
+
+    def _detect_iface(self) -> str:
+        res = self._netns(["ip", "-o", "link", "show"])
+        for line in res.stdout.splitlines():
+            parts = line.split(":")
+            if len(parts) >= 2:
+                name = parts[1].strip().split("@")[0]
+                if name != "lo":
+                    self.state["interface"] = name
+                    return name
+        return self.state.get("interface", "eth0")
+
+    @staticmethod
+    def _mask_to_cidr(mask: str) -> int:
+        if mask.isdigit():
+            return int(mask)
+        octets = [int(x) for x in mask.split(".")]
+        return sum(bin(o).count("1") for o in octets)
+
+    @staticmethod
+    def _cidr_to_mask(cidr: int) -> str:
+        bits = (0xFFFFFFFF << (32 - cidr)) & 0xFFFFFFFF
+        return ".".join(str((bits >> (8 * i)) & 0xFF) for i in (3, 2, 1, 0))
+
+    def _get_mac(self, iface: str) -> str:
+        res = self._netns(["cat", f"/sys/class/net/{iface}/address"])
+        return res.stdout.strip().upper() or "00:50:56:AA:BB:CC"
+
+    def _apply_ip(self, ip_addr: str, cidr: int, gateway: str = ""):
+        iface = self._detect_iface()
+        self._netns(["ip", "addr", "flush", "dev", iface])
+        self._netns(["ip", "link", "set", iface, "up"])
+        res = self._netns(["ip", "addr", "add", f"{ip_addr}/{cidr}", "dev", iface])
+        if res.returncode != 0:
+            print(f"% Error applying IP: {res.stderr.strip()}")
+            return
+        self._netns(["ip", "route", "del", "default"])
+        if gateway:
+            self._netns(["ip", "route", "add", "default", "via", gateway, "dev", iface])
+        self.state.update({
+            "interface": iface,
+            "ip": ip_addr,
+            "cidr": cidr,
+            "mask": self._cidr_to_mask(cidr),
+            "gateway": gateway,
+            "dhcp": False,
+        })
+        self._save_state()
+
+    def _print_help(self):
+        print("""
+Cisco Packet Tracer / VPCS Endpoint CLI Commands:
+  ip <address> <mask> [gateway]   Configure static IPv4 address (e.g., ip 192.168.10.10 255.255.255.0 192.168.10.1)
+  ip <address>/<cidr> [gateway]   Configure static IPv4 using CIDR (e.g., ip 192.168.10.10/24 192.168.10.1)
+  ip dhcp                         Request IPv4 configuration via DHCP (DORA)
+  ip dns <dns-server-ip>          Set primary DNS server address
+  clear ip                        Release IPv4 address and default gateway
+  show ip                         Display IPv4 address, subnet mask, gateway, DNS, and MAC
+  ipconfig [/all]                 Display Windows/Packet Tracer style IP configuration
+  ping <host> [-c <count>]        Send ICMP echo requests
+  tracert <host>                  Trace Layer 3 path to destination
+  arp [-a]                        Display ARP cache table
+  nslookup <hostname>             Query DNS server for hostname resolution
+  ssh <user@host>                 Initiate SSHv2 client session
+  telnet <host> [port]            Initiate Telnet client session
+  save                            Save startup configuration
+  clear                           Clear terminal screen
+  ? | help                        Show this help menu
+""")
+
+    def _show_ip(self):
+        iface = self._detect_iface()
+        mac = self._get_mac(iface)
+        ip_str = f"{self.state['ip']}/{self.state['cidr']}" if self.state["ip"] else "0.0.0.0/0"
+        gw_str = self.state["gateway"] or "0.0.0.0"
+        dns_str = self.state["dns"] or "0.0.0.0"
+        mode_str = "DHCP" if self.state["dhcp"] else "Static"
+        print(f"""
+NAME        : {self.hostname}[1]
+INTERFACE   : {iface} (FastEthernet0)
+MODE        : {mode_str}
+IP/MASK     : {ip_str}
+GATEWAY     : {gw_str}
+DNS         : {dns_str}
+MAC         : {mac}
+LPORT       : 20000
+""")
+
+    def _show_ipconfig(self, detailed: bool = False):
+        iface = self._detect_iface()
+        mac = self._get_mac(iface).replace(":", "-")
+        ip_val = self.state["ip"] or "0.0.0.0"
+        mask_val = self.state["mask"] or "0.0.0.0"
+        gw_val = self.state["gateway"] or "0.0.0.0"
+        print("\nFastEthernet0 Connection:\n")
+        if detailed:
+            print(f"   Host Name . . . . . . . . . . . . : {self.hostname}")
+            print(f"   Physical Address. . . . . . . . . : {mac}")
+            print(f"   DHCP Enabled. . . . . . . . . . . : {'Yes' if self.state['dhcp'] else 'No'}")
+        print(f"   Link-local IPv6 Address . . . . . : fe80::250:56ff:feaa:bbcc%1")
+        print(f"   IPv4 Address. . . . . . . . . . . : {ip_val}")
+        print(f"   Subnet Mask . . . . . . . . . . . : {mask_val}")
+        print(f"   Default Gateway . . . . . . . . . : {gw_val}")
+        if detailed:
+            print(f"   DNS Servers . . . . . . . . . . . : {self.state['dns'] or '0.0.0.0'}")
+        print()
+
+    def execute_line(self, raw: str) -> bool:
+        line = raw.strip()
+        if not line:
+            return True
+        if line in ("?", "help"):
+            self._print_help()
+            return True
+        if line in ("exit", "quit"):
+            return False
+        if line == "clear":
+            print("\033[2J\033[H", end="")
+            return True
+        if line == "save":
+            self._save_state()
+            print("Saving startup configuration to NVRAM... [OK]")
+            return True
+
+        parts = line.split()
+        cmd = parts[0].lower()
+
+        if cmd == "show" and len(parts) >= 2 and parts[1].lower() in ("ip", "ipv4", "arp"):
+            if parts[1].lower() == "arp":
+                res = self._netns(["ip", "neigh", "show"])
+                print(res.stdout or "ARP table is empty.")
+            else:
+                self._show_ip()
+            return True
+
+        if cmd == "ipconfig":
+            self._show_ipconfig(detailed=len(parts) > 1 and parts[1].lower() == "/all")
+            return True
+
+        if cmd == "clear" and len(parts) >= 2 and parts[1].lower() == "ip":
+            iface = self._detect_iface()
+            self._netns(["ip", "addr", "flush", "dev", iface])
+            self._netns(["ip", "route", "del", "default"])
+            self.state.update({"ip": "", "mask": "", "gateway": "", "dhcp": False})
+            self._save_state()
+            print("IPv4 address and default gateway cleared.")
+            return True
+
+        if cmd == "ip":
+            if len(parts) < 2:
+                print("Usage: ip <address> <mask> [gateway] | ip <address>/<cidr> [gateway] | ip dhcp | ip dns <ip>")
+                return True
+            sub = parts[1].lower()
+            if sub == "dhcp":
+                iface = self._detect_iface()
+                print("DDORA ", end="", flush=True)
+                res = self._netns(["dhclient", "-1", "-v", iface])
+                ip_out = self._netns(["ip", "-4", "-o", "addr", "show", "dev", iface]).stdout
+                m = re.search(r"inet (\d+\.\d+\.\d+\.\d+)/(\d+)", ip_out)
+                if m:
+                    gw_out = self._netns(["ip", "route", "show", "default"]).stdout
+                    gm = re.search(r"default via (\d+\.\d+\.\d+\.\d+)", gw_out)
+                    gw = gm.group(1) if gm else ""
+                    self.state.update({
+                        "ip": m.group(1),
+                        "cidr": int(m.group(2)),
+                        "mask": self._cidr_to_mask(int(m.group(2))),
+                        "gateway": gw,
+                        "dhcp": True,
+                    })
+                    self._save_state()
+                    print(f"\nIP {m.group(1)}/{m.group(2)} GW {gw or 'none'}")
+                else:
+                    print("\nCan't find dhcp server")
+                return True
+            if sub == "dns" and len(parts) >= 3:
+                self.state["dns"] = parts[2]
+                self._save_state()
+                print(f"DNS server set to {parts[2]}")
+                return True
+
+            try:
+                if "/" in parts[1]:
+                    ip_addr, cidr_s = parts[1].split("/", 1)
+                    cidr = int(cidr_s)
+                    gw = parts[2] if len(parts) >= 3 else ""
+                else:
+                    ip_addr = parts[1]
+                    mask_or_cidr = parts[2] if len(parts) >= 3 else "255.255.255.0"
+                    cidr = self._mask_to_cidr(mask_or_cidr)
+                    gw = parts[3] if len(parts) >= 4 else ""
+                print(f"Checking for duplicate address...")
+                self._apply_ip(ip_addr, cidr, gw)
+                print(f"{self.hostname} : {ip_addr} {self._cidr_to_mask(cidr)}" + (f" gateway {gw}" if gw else ""))
+            except Exception as exc:
+                print(f"% Invalid IP syntax: {exc}")
+            return True
+
+        if cmd == "ping" and len(parts) >= 2:
+            target = parts[1]
+            count = "4"
+            if "-c" in parts:
+                idx = parts.index("-c")
+                if idx + 1 < len(parts):
+                    count = parts[idx + 1]
+            proc = subprocess.Popen(["ip", "netns", "exec", self.node, "ping", "-c", count, "-W", "1", target])
+            proc.wait()
+            return True
+
+        if cmd in ("tracert", "traceroute") and len(parts) >= 2:
+            proc = subprocess.Popen(["ip", "netns", "exec", self.node, "traceroute", "-n", "-m", "15", parts[1]])
+            proc.wait()
+            return True
+
+        if cmd == "arp":
+            res = self._netns(["ip", "neigh", "show"])
+            print(res.stdout or "No ARP entries found.")
+            return True
+
+        if cmd == "nslookup" and len(parts) >= 2:
+            dns_srv = self.state.get("dns") or "8.8.8.8"
+            proc = subprocess.Popen(["ip", "netns", "exec", self.node, "getent", "hosts", parts[1]])
+            proc.wait()
+            return True
+
+        if cmd == "ssh" and len(parts) >= 2:
+            proc = subprocess.Popen(["ip", "netns", "exec", self.node, "ssh", "-o", "StrictHostKeyChecking=no"] + parts[1:])
+            proc.wait()
+            return True
+
+        if cmd == "telnet" and len(parts) >= 2:
+            proc = subprocess.Popen(["ip", "netns", "exec", self.node, "telnet"] + parts[1:])
+            proc.wait()
+            return True
+
+        print(f"% Invalid command '{parts[0]}'. Type '?' for available Cisco endpoint commands.")
+        return True
+
+    def repl(self):
+        readline.parse_and_bind("tab: complete")
+        print(f"\nConnected to {self.hostname} ({self.node}) — Cisco Packet Tracer Endpoint CLI")
+        print("Type '?' for help (ip, ip dhcp, ipconfig, show ip, ping, tracert, arp, ssh).\n")
+        while True:
+            try:
+                line = input(f"{self.hostname}> ")
+                if not self.execute_line(line):
+                    break
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+
+
+# ==============================================================================
+# CISCO ASA FIREWALL & CISCO WLC CONTROLLER CLI MODES
+# ==============================================================================
+class CiscoASAShell(CiscoIOSShell):
+    def prompt(self) -> str:
+        if self.mode == "user":
+            return f"{self.state['hostname']}>"
+        if self.mode == "priv":
+            return f"{self.state['hostname']}#"
+        if self.mode == "config":
+            return f"{self.state['hostname']}(config)#"
+        if self.mode == "config-if":
+            return f"{self.state['hostname']}(config-if)#"
+        return f"{self.state['hostname']}(config-{self.mode})#"
+
+    def repl(self):
+        readline.parse_and_bind("tab: complete")
+        if self.state.get("hostname") in ("R1", self.node) and self.node.upper().startswith("ASA"):
+            self.state["hostname"] = "ciscoasa"
+        print(f"\nConnected to {self.state['hostname']} ({self.node}) — Cisco Adaptive Security Appliance (ASA) CLI")
+        print("Type '?' for context help, 'enable' then 'configure terminal' to configure security zones & NAT.\n")
+        while True:
+            try:
+                line = input(f"{self.prompt()} ")
+                if not self.execute_line(line):
+                    break
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+
+
+class CiscoWLCShell(CiscoIOSShell):
+    def repl(self):
+        readline.parse_and_bind("tab: complete")
+        print(f"\nConnected to {self.state['hostname']} ({self.node}) — Cisco Wireless LAN Controller (WLC) CLI")
+        print("Supports AireOS & IOS-XE WLC commands ('show wlan summary', 'show ap summary', 'config wlan ...').\n")
+        while True:
+            try:
+                line = input("(Cisco Controller) > ")
+                low = line.strip().lower()
+                if low in ("exit", "logout", "quit"):
+                    break
+                if low == "show wlan summary":
+                    print("Number of WLANs.................................. 2\n\nWLAN ID  WLAN Profile Name / SSID               Status    Interface Name\n-------  -------------------------------------  --------  --------------------\n1        Corp-Enterprise / CyberRange-Corp      Enabled   management\n2        Guest-WiFi / CyberRange-Guest          Enabled   guest-vlan20")
+                    continue
+                if low == "show ap summary":
+                    print("Number of APs.................................... 2\n\nGlobal AP User Name.............................. admin\n\nAP Name             Slots  AP Model              Ethernet MAC       Location          Status\n------------------  -----  --------------------  -----------------  ----------------  ----------\nLAP1-HQ             2      AIR-AP2802I-B-K9      00:2c:c8:aa:11:01  HQ-Floor-1        Registered\nLAP2-BRANCH         2      AIR-AP2802I-B-K9      00:2c:c8:aa:11:02  Branch-Office     Registered")
+                    continue
+                if low == "?":
+                    print("  show wlan summary    Display configured WLAN SSIDs and security status\n  show ap summary      Display registered Lightweight Access Points\n  config wlan          Configure WLAN SSID, VLAN interface, and WPA2/WPA3-Enterprise\n  exit                 Close WLC console session")
+                    continue
+                if not self.execute_line(line):
+                    break
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+
+
+LINUX_ROLES = {
+    "linux_host", "netconf_controller", "restconf_controller",
+    "ansible_controller", "python_host", "automation_gateway",
+    "telemetry_collector", "container_host", "hypervisor", "storage_node",
+    "ids", "ips", "cybersecurity_sensor", "soc_collector", "siem_node"
+}
+
+FIREWALL_ROLES = {
+    "firewall", "asa", "asa_5505", "asa_5506", "asa_5510", "asa_5525",
+    "ngfw", "perimeter_firewall", "branch_firewall", "zone_firewall",
+    "security_appliance", "vpn_concentrator"
+}
+
+WLC_ROLES = {
+    "wlc", "cisco_wlc", "wlc_9800", "wireless_router", "home_router",
+    "lightweight_ap", "autonomous_ap", "ap"
+}
+
+ENDPOINT_ROLES = {
+    "host", "pc", "laptop", "windows_client", "server", "dns_server",
+    "dhcp_server", "web_server", "ftp_server", "email_server",
+    "syslog_server", "ntp_server", "snmp_server", "file_server",
+    "radius_server", "tacacs_server", "aaa_server", "ip_phone",
+    "voip_phone", "tablet", "smartphone", "printer", "iot_device",
+    "camera", "modem"
+}
+
+
+def dispatch_node_cli():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--node", default="R1", help="Target topology node namespace")
+    parser.add_argument("--init", action="store_true", help="Apply startup commands non-interactively")
+    args = parser.parse_args()
+
+    meta_file = STATE_ROOT / args.node / "meta.json"
+    meta = json.loads(meta_file.read_text()) if meta_file.exists() else {"id": args.node, "role": "router"}
+    role = meta.get("role", "router").lower()
+
+    if role in ENDPOINT_ROLES:
+        ep = CiscoEndpointShell(args.node, meta)
+        if args.init:
+            startup_cmds = STATE_ROOT / args.node / "startup_cmds.txt"
+            if startup_cmds.exists():
+                for line in startup_cmds.read_text().splitlines():
+                    ep.execute_line(line)
+            ep._save_state()
+            return
+        ep.repl()
+        return
+
+    if role in LINUX_ROLES:
+        hostname = meta.get("hostname") or args.node
+        os.execvp("ip", ["ip", "netns", "exec", args.node, "env", f"PS1=root@{hostname}:\\w# ", "/bin/bash"])
+        return
+
+    if role in FIREWALL_ROLES:
+        shell = CiscoASAShell(args.node)
+    elif role in WLC_ROLES:
+        shell = CiscoWLCShell(args.node)
+    else:
+        shell = CiscoIOSShell(args.node)
+
+    if args.init:
+        startup_cmds = shell.state_dir / "startup_cmds.txt"
+        if startup_cmds.exists():
+            for line in startup_cmds.read_text().splitlines():
+                shell.execute_line(line)
+        shell._save_state()
+        return
+
+    shell.repl()
+
+
+if __name__ == "__main__":
+    dispatch_node_cli()
