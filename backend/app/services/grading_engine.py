@@ -1,4 +1,6 @@
-﻿import aiodocker
+import re
+import shlex
+import aiodocker
 from typing import Dict, Any
 from app.core.config import settings
 from app.models.domain import LabSession, LabTemplate
@@ -20,11 +22,26 @@ class GradingEngine:
 
         for check in template.grading_rubric:
             check_id = check["id"]
-            cmd = check["cmd"]
+            raw_cmd = check["cmd"]
             expected = check.get("expected", "").strip()
             points = check.get("points", 0)
+            target_node = check.get("node")
 
-            exec_obj = await container.exec(cmd=["/bin/bash", "-c", cmd], stdout=True, stderr=True)
+            if target_node:
+                safe_node = re.sub(r"[^A-Za-z0-9_-]", "", str(target_node))
+                exec_cmd = [
+                    "/bin/bash",
+                    "-c",
+                    f"if ip netns list | grep -qw {safe_node}; then "
+                    f"  ip netns exec {safe_node} /bin/bash -c {shlex.quote(raw_cmd)}; "
+                    f"else "
+                    f"  /bin/bash -c {shlex.quote(raw_cmd)}; "
+                    f"fi"
+                ]
+            else:
+                exec_cmd = ["/bin/bash", "-c", raw_cmd]
+
+            exec_obj = await container.exec(cmd=exec_cmd, stdout=True, stderr=True)
             stream = exec_obj.start(detach=False)
             output_chunks = []
             while True:
@@ -43,6 +60,7 @@ class GradingEngine:
 
             results.append({
                 "check_id": check_id,
+                "node": target_node,
                 "description": check.get("description", check_id),
                 "passed": passed,
                 "points_awarded": points if passed else 0

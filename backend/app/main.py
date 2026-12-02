@@ -1,3 +1,4 @@
+from app.seeds.auto_seed import seed_curriculum_labs
 # backend/app/main.py
 import asyncio
 from contextlib import asynccontextmanager
@@ -99,6 +100,7 @@ async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     await seed_initial_labs()
+    await seed_curriculum_labs()
     reaper_task = asyncio.create_task(container_reaper_loop())
     yield
     reaper_task.cancel()

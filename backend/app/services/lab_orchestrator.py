@@ -1,3 +1,4 @@
+import json
 import uuid
 import aiodocker
 from datetime import datetime, timedelta
@@ -29,58 +30,78 @@ class LabOrchestrator:
         })
         session.network_id = network.id
 
+        topo_spec = template.topology_spec or {}
+        is_netlab_pod = "netlab-engine" in template.docker_image or bool(topo_spec.get("nodes"))
+
         aux_ids = []
-        for idx, target in enumerate(template.topology_spec.get("targets", [])):
-            t_name = f"cr_target_{session.id.hex[:8]}_{idx}"
-            t_config = {
-                "Image": target["image"],
-                "Hostname": target.get("hostname", f"target-{idx}"),
-                "Labels": {"cyberrange.session_id": str(session.id)},
-                "HostConfig": {
-                    "NetworkMode": net_name,
-                    "Memory": 512 * 1024 * 1024,
-                    "NanoCpus": 500_000_000,
-                    "PidsLimit": 256,
-                    "Runtime": settings.LAB_RUNTIME,
+        if not is_netlab_pod:
+            for idx, target in enumerate(topo_spec.get("targets", [])):
+                t_name = f"cr_target_{session.id.hex[:8]}_{idx}"
+                t_config = {
+                    "Image": target["image"],
+                    "Hostname": target.get("hostname", f"target-{idx}"),
+                    "Labels": {"cyberrange.session_id": str(session.id)},
+                    "HostConfig": {
+                        "NetworkMode": net_name,
+                        "Memory": 512 * 1024 * 1024,
+                        "NanoCpus": 500_000_000,
+                        "PidsLimit": 256,
+                        "Runtime": settings.LAB_RUNTIME,
+                    }
                 }
-            }
-            target_container = await self.docker.containers.create_or_replace(name=t_name, config=t_config)
-            await target_container.start()
-            aux_ids.append({"id": target_container.id, "hostname": target.get("hostname", f"target-{idx}")})
+                target_container = await self.docker.containers.create_or_replace(name=t_name, config=t_config)
+                await target_container.start()
+                aux_ids.append({"id": target_container.id, "hostname": target.get("hostname", f"target-{idx}")})
 
         primary_name = f"cr_lab_{session.id.hex[:12]}"
         is_networking = template.category.value == "networking"
-        cap_add = ["NET_ADMIN", "NET_RAW", "SYS_ADMIN"] if template.category.value in ("networking", "cybersecurity") else []
 
-        host_config: Dict[str, Any] = {
-            "NetworkMode": net_name,
-            "Memory": self._parse_memory(template.memory_limit),
-            "NanoCpus": int(float(template.cpu_limit) * 1_000_000_000),
-            "PidsLimit": 512,
-            "CapDrop": ["ALL"],
-            "CapAdd": ["CHOWN", "DAC_OVERRIDE", "FSETID", "FOWNER", "SETGID", "SETUID", "NET_BIND_SERVICE"] + cap_add,
-            "SecurityOpt": ["no-new-privileges:true"],
-            "Runtime": settings.LAB_RUNTIME,
-        }
+        env_vars = [
+            f"SESSION_ID={session.id}",
+            f"LAB_SLUG={template.slug}",
+            f"LAB_CATEGORY={template.category.value}",
+        ]
 
-        # For networking labs, enable IP forwarding + start FRRouting daemons so vtysh Cisco-like CLI is live
-        startup_cmd = (
-            ["/bin/bash", "-c", "sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1; sed -i 's/=no/=yes/g' /etc/frr/daemons 2>/dev/null; service frr start >/dev/null 2>&1 || /usr/lib/frr/frrinit.sh start >/dev/null 2>&1; exec /bin/bash"]
-            if is_networking
-            else ["/bin/bash"]
-        )
+        if is_netlab_pod:
+            # Single-Pod multi-namespace Cisco IOS + FRR engine
+            if topo_spec.get("nodes"):
+                env_vars.append(f"TOPOLOGY_JSON={json.dumps(topo_spec)}")
+            host_config: Dict[str, Any] = {
+                "NetworkMode": net_name,
+                "Memory": max(self._parse_memory(template.memory_limit), 512 * 1024 * 1024),
+                "NanoCpus": int(float(template.cpu_limit) * 1_000_000_000),
+                "PidsLimit": 1024,
+                "Privileged": True,
+                "Runtime": settings.LAB_RUNTIME,
+            }
+            startup_cmd = ["/bin/bash", "-c", "/usr/local/bin/topology_boot.py && exec tail -f /dev/null"]
+            hostname = "netlab-pod"
+        else:
+            cap_add = ["NET_ADMIN", "NET_RAW", "SYS_ADMIN"] if template.category.value in ("networking", "cybersecurity") else []
+            host_config = {
+                "NetworkMode": net_name,
+                "Memory": self._parse_memory(template.memory_limit),
+                "NanoCpus": int(float(template.cpu_limit) * 1_000_000_000),
+                "PidsLimit": 512,
+                "CapDrop": ["ALL"],
+                "CapAdd": ["CHOWN", "DAC_OVERRIDE", "FSETID", "FOWNER", "SETGID", "SETUID", "NET_BIND_SERVICE"] + cap_add,
+                "SecurityOpt": ["no-new-privileges:true"],
+                "Runtime": settings.LAB_RUNTIME,
+            }
+            startup_cmd = (
+                ["/bin/bash", "-c", "sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1; sed -i 's/=no/=yes/g' /etc/frr/daemons 2>/dev/null; service frr start >/dev/null 2>&1 || /usr/lib/frr/frrinit.sh start >/dev/null 2>&1; exec /bin/bash"]
+                if is_networking
+                else ["/bin/bash"]
+            )
+            hostname = "R1-EDGE" if is_networking else "cyberrange-node"
 
         container_config = {
             "Image": template.docker_image,
-            "Hostname": "R1-EDGE" if is_networking else "cyberrange-node",
+            "Hostname": hostname,
             "Tty": True,
             "OpenStdin": True,
             "Cmd": startup_cmd,
-            "Env": [
-                f"SESSION_ID={session.id}",
-                f"LAB_SLUG={template.slug}",
-                f"LAB_CATEGORY={template.category.value}",
-            ],
+            "Env": env_vars,
             "Labels": {
                 "cyberrange.session_id": str(session.id),
                 "cyberrange.user_id": str(session.user_id)
@@ -127,7 +148,6 @@ class LabOrchestrator:
                 pass
 
         await redis_client.delete(f"lab:heartbeat:{session.id}")
-        # Preserve COMPLETED status when cleaning up containers after a passing lab!
         if session.status != SessionStatus.COMPLETED:
             session.status = SessionStatus.TERMINATED
         session.terminated_at = datetime.utcnow()

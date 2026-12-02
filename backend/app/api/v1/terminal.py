@@ -1,22 +1,26 @@
 import asyncio
 import json
+import re
 import aiodocker
 from fastapi import WebSocket, WebSocketDisconnect
 from app.core.config import settings
 from app.core.rate_limit import redis_client
 
-async def bridge_terminal_websocket(websocket: WebSocket, container_id: str, session_id: str):
+async def bridge_terminal_websocket(websocket: WebSocket, container_id: str, session_id: str, node: str | None = None):
     docker = aiodocker.Docker(url=settings.DOCKER_HOST)
     try:
         container = await docker.containers.get(container_id)
-        # If FRRouting vtysh is installed (Networking labs), launch directly into Cisco-style Router CLI!
+        safe_node = re.sub(r"[^A-Za-z0-9_-]", "", node or websocket.query_params.get("node", "R1")) or "R1"
+
         shell_cmd = [
             "/bin/bash",
             "-c",
-            "if command -v vtysh >/dev/null 2>&1; then "
-            "echo -e '\\033[1;32mCisco IOS-Compatible FRRouting CLI Ready (type ? for help, exit for bash)\\033[0m'; "
-            "vtysh; exec /bin/bash; "
-            "else exec /bin/bash; fi"
+            f"if [ -x /usr/local/bin/cisco_shell ]; then "
+            f"  for i in $(seq 1 20); do [ -d /var/lib/netlab/{safe_node} ] && break; sleep 0.25; done; "
+            f"  /usr/local/bin/cisco_shell --node {safe_node}; exec /bin/bash; "
+            f"elif [ -x /usr/local/bin/ios_cli ]; then /usr/local/bin/ios_cli; exec /bin/bash; "
+            f"elif command -v vtysh >/dev/null 2>&1; then vtysh; exec /bin/bash; "
+            f"else exec /bin/bash; fi"
         ]
         exec_instance = await container.exec(
             cmd=shell_cmd,
