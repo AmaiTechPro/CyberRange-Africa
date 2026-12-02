@@ -56,49 +56,95 @@ export default function Navbar() {
     <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
         <div className="flex items-center gap-6">
-          <Link href={dashboardHref} className="flex items-center gap-2 font-bold text-slate-100">
+          <Link href="/academy" className="flex items-center gap-2 font-bold text-slate-100">
             <AcademyLogo size={30} />
             <span className="tracking-tight">CyberRange <span className="text-emerald-400">Academy</span></span>
           </Link>
-          <nav className="hidden sm:flex items-center gap-4 text-sm">
+          <nav className="hidden md:flex items-center gap-2 text-xs">
+            <Link
+              href="/academy"
+              className={`px-2.5 py-1.5 rounded-md transition ${
+                pathname === "/academy" || pathname?.startsWith("/academy/module")
+                  ? "bg-emerald-500/15 text-emerald-400 font-semibold"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              CCNA Academy
+            </Link>
+            <Link
+              href="/academy/troubleshooting"
+              className={`px-2.5 py-1.5 rounded-md transition ${
+                pathname === "/academy/troubleshooting"
+                  ? "bg-amber-500/15 text-amber-300 font-semibold"
+                  : "text-slate-400 hover:text-slate-100"
+              }`}
+            >
+              Troubleshoot
+            </Link>
+            <Link
+              href="/academy/capstone"
+              className={`px-2.5 py-1.5 rounded-md transition ${
+                pathname === "/academy/capstone"
+                  ? "bg-emerald-500/15 text-emerald-400 font-semibold"
+                  : "text-slate-400 hover:text-slate-100"
+              }`}
+            >
+              Capstone
+            </Link>
+            <Link
+              href="/academy/leaderboard"
+              className={`px-2.5 py-1.5 rounded-md transition ${
+                pathname === "/academy/leaderboard"
+                  ? "bg-slate-800 text-amber-400 font-semibold"
+                  : "text-slate-400 hover:text-slate-100"
+              }`}
+            >
+              Leaderboard
+            </Link>
             <Link
               href={dashboardHref}
-              className={`px-2.5 py-1 rounded-md transition ${
+              className={`px-2.5 py-1.5 rounded-md transition ${
                 pathname?.startsWith("/dashboard")
                   ? "bg-slate-800 text-emerald-400 font-medium"
                   : "text-slate-400 hover:text-slate-100"
               }`}
             >
-              Dashboard
+              Lab Sandbox
             </Link>
+            {(user?.role === "INSTRUCTOR" || user?.role === "ADMIN") && (
+              <Link
+                href="/academy/instructor"
+                className={`px-2.5 py-1.5 rounded-md transition ${
+                  pathname === "/academy/instructor"
+                    ? "bg-sky-500/15 text-sky-300 font-semibold"
+                    : "text-sky-400 hover:text-sky-300"
+                }`}
+              >
+                Instructor
+              </Link>
+            )}
             <Link
               href="/profile"
-              className={`px-2.5 py-1 rounded-md transition ${
+              className={`px-2.5 py-1.5 rounded-md transition ${
                 pathname === "/profile"
                   ? "bg-slate-800 text-emerald-400 font-medium"
                   : "text-slate-400 hover:text-slate-100"
               }`}
             >
-              Profile &amp; Settings
+              Credentials
             </Link>
           </nav>
         </div>
 
         <div className="flex items-center gap-3">
           {user && (
-            <div className="hidden md:flex items-center gap-2 text-xs">
+            <div className="hidden lg:flex items-center gap-2 text-xs">
               <span className="text-slate-300 font-medium">{user.full_name}</span>
               <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-semibold">
                 {user.role}
               </span>
             </div>
           )}
-          <Link
-            href="/profile"
-            className="sm:hidden text-xs px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800"
-          >
-            Profile
-          </Link>
           <button
             onClick={handleLogout}
             className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-400 hover:bg-rose-500/20 transition"

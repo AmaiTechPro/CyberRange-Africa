@@ -1,4 +1,5 @@
 from app.seeds.auto_seed import seed_curriculum_labs
+from app.seeds.ccna_v1_seed import seed_ccna_v1
 # backend/app/main.py
 import asyncio
 from contextlib import asynccontextmanager
@@ -9,7 +10,7 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.db.session import AsyncSessionLocal, engine
 from app.models.domain import Base, LabTemplate, LabCategory, Badge
-from app.api.v1 import auth, labs, terminal, analytics, admin, certificates
+from app.api.v1 import auth, labs, terminal, analytics, admin, certificates, academy
 from app.services.reaper import container_reaper_loop
 
 async def seed_initial_labs():
@@ -101,6 +102,7 @@ async def lifespan(app: FastAPI):
         await conn.run_sync(Base.metadata.create_all)
     await seed_initial_labs()
     await seed_curriculum_labs()
+    await seed_ccna_v1()
     reaper_task = asyncio.create_task(container_reaper_loop())
     yield
     reaper_task.cancel()
@@ -120,6 +122,7 @@ app.include_router(labs.router, prefix=settings.API_V1_STR)
 app.include_router(analytics.router, prefix=settings.API_V1_STR)
 app.include_router(admin.router, prefix=settings.API_V1_STR)
 app.include_router(certificates.router, prefix=settings.API_V1_STR)
+app.include_router(academy.router, prefix=settings.API_V1_STR)
 app.include_router(terminal.router)
 
 @app.get("/health")

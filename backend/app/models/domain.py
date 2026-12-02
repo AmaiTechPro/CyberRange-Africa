@@ -148,3 +148,57 @@ class Certificate(Base):
     issued_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     user = relationship("User", back_populates="certificates")
+
+class CourseModule(Base):
+    __tablename__ = "course_modules"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    module_number = Column(Integer, unique=True, index=True, nullable=False)
+    slug = Column(String(120), unique=True, nullable=False)
+    title = Column(String(200), nullable=False)
+    track = Column(String(80), default="CCNA 200-301", nullable=False)
+    summary = Column(Text, nullable=False)
+    topics_json = Column(JSON, default=list, nullable=False)
+    learn_content_md = Column(Text, nullable=False)
+    visual_diagram_type = Column(String(64), default="osi_tcpip", nullable=False)
+    watch_walkthrough_json = Column(JSON, default=list, nullable=False)
+    quiz_questions_json = Column(JSON, default=list, nullable=False)
+    passing_score = Column(Integer, default=80, nullable=False)
+    xp_reward = Column(Integer, default=250, nullable=False)
+
+
+class ModuleProgress(Base):
+    __tablename__ = "module_progress"
+    __table_args__ = (UniqueConstraint("user_id", "module_id", name="uq_user_module_progress"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+    module_id = Column(UUID(as_uuid=True), ForeignKey("course_modules.id"), nullable=False, index=True)
+    learn_completed = Column(Boolean, default=False, nullable=False)
+    watch_completed = Column(Boolean, default=False, nullable=False)
+    quiz_score = Column(Integer, default=0, nullable=False)
+    quiz_passed = Column(Boolean, default=False, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class DailyStreak(Base):
+    __tablename__ = "daily_streaks"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), unique=True, nullable=False, index=True)
+    current_streak = Column(Integer, default=1, nullable=False)
+    longest_streak = Column(Integer, default=1, nullable=False)
+    last_activity_date = Column(String(20), nullable=False)
+    daily_challenge_completed_date = Column(String(20), nullable=True)
+
+
+class LabAssignment(Base):
+    __tablename__ = "lab_assignments"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    student_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+    assigned_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    lab_slug = Column(String(120), nullable=False)
+    lab_title = Column(String(200), nullable=False)
+    due_note = Column(String(120), default="Required CCNA Practical", nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
