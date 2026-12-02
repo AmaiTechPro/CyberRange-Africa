@@ -24,36 +24,68 @@ function drawAcademyEmblem(doc: jsPDF, cx: number, cy: number, scale = 1) {
   doc.circle(cx + 3.4 * scale, cy + 2.6 * scale, 1.0 * scale, "F");
 }
 
-function drawDirectorSignature(doc: jsPDF, rightX: number, baseY: number) {
-  const startX = rightX - 54;
-  doc.setDrawColor(248, 250, 252);
-  doc.setLineWidth(0.75);
+function drawDirectorSignature(
+  doc: jsPDF,
+  rightX: number,
+  baseY: number,
+  inkRgb: [number, number, number] = [248, 250, 252],
+  accentRgb: [number, number, number] = [16, 185, 129]
+) {
+  // Scale factor mapping 260x88 vector coordinate box to ~54mm x 18mm on PDF
+  const s = 0.21;
+  const ox = rightX - 250 * s;
+  const oy = baseY - 76 * s;
 
+  const px = (x: number) => ox + x * s;
+  const py = (y: number) => oy + y * s;
+
+  doc.setDrawColor(inkRgb[0], inkRgb[1], inkRgb[2]);
+  doc.setLineWidth(0.72);
+  doc.setLineCap("round");
+  doc.setLineJoin("round");
+
+  // 1. Capital 'B' vertical stem
+  doc.line(px(28), py(14), px(28), py(66));
+
+  // 2. Capital 'B' upper & lower loops (smooth cubic Bezier curves)
   doc.lines(
     [
-      [3, -9],
-      [6, 1],
-      [-5, 4],
-      [7, 1],
-      [-6, 4],
-      [8, -6],
-      [4, 6],
-      [5, -5],
-      [4, 5],
-      [6, -7],
-      [5, 7],
-      [7, -4],
-      [6, 4],
+      [24 * s, -5 * s, 44 * s, 7 * s, 28 * s, 20 * s],
+      [-10 * s, 7 * s, -24 * s, 5 * s, -24 * s, 5 * s],
+      [24 * s, -3 * s, 46 * s, 8 * s, 26 * s, 22 * s],
+      [-12 * s, 7 * s, -28 * s, 3 * s, -26 * s, -1 * s],
     ],
-    startX,
-    baseY - 2,
+    px(24),
+    py(16),
     [1, 1],
     "S"
   );
 
-  doc.setDrawColor(16, 185, 129);
-  doc.setLineWidth(0.45);
-  doc.line(startX - 2, baseY + 1.5, rightX, baseY + 0.5);
+  // 3. Cursive body ("rian"), tall 'd' ascender loop, and terminal sweep
+  doc.lines(
+    [
+      [8 * s, -13 * s, 14 * s, 2 * s, 20 * s, -1 * s],
+      [6 * s, -3 * s, 10 * s, -11 * s, 14 * s, 0 * s],
+      [4 * s, 6 * s, 10 * s, -10 * s, 15 * s, 0 * s],
+      [5 * s, 6 * s, 11 * s, -10 * s, 17 * s, 0 * s],
+      [5 * s, 5 * s, 14 * s, 0 * s, 26 * s, -13 * s],
+      [10 * s, -12 * s, 10 * s, -30 * s, 4 * s, -29 * s],
+      [-6 * s, 1 * s, -6 * s, 32 * s, 1 * s, 44 * s],
+      [5 * s, 7 * s, 17 * s, 1 * s, 27 * s, -9 * s],
+      [7 * s, -7 * s, 11 * s, 7 * s, 18 * s, 6 * s],
+      [8 * s, -1 * s, 18 * s, -10 * s, 28 * s, -13 * s],
+      [8 * s, -2 * s, 14 * s, 4 * s, 20 * s, 2 * s],
+    ],
+    px(54),
+    py(56),
+    [1, 1],
+    "S"
+  );
+
+  // 4. Crisp horizontal underline bar
+  doc.setDrawColor(accentRgb[0], accentRgb[1], accentRgb[2]);
+  doc.setLineWidth(0.5);
+  doc.line(px(20), py(75), px(198), py(74));
 }
 
 export function downloadCertificatePDF(cert: CertificateData, verifyUrl: string) {
@@ -298,10 +330,8 @@ export function downloadTranscriptPDF(transcript: any) {
     y += rowHeight + 2;
   }
 
-  const signY = Math.max(y + 14, h - 38);
-  doc.setDrawColor(15, 23, 42);
-  doc.setLineWidth(0.5);
-  doc.line(w - 82, signY, w - 16, signY);
+  const signY = Math.max(y + 22, h - 34);
+  drawDirectorSignature(doc, w - 16, signY - 2, [15, 23, 42], [5, 150, 105]);
 
   doc.setTextColor(15, 23, 42);
   doc.setFont("helvetica", "bold");

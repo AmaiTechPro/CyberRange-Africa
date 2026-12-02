@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Award, FileDown, ExternalLink, Check, Copy, X, ShieldCheck, Share2 } from "lucide-react";
 import { AcademyLogo } from "@/components/AcademyLogo";
+import { DirectorSignature } from "@/components/DirectorSignature";
 import { downloadCertificatePDF } from "@/lib/pdfGenerator";
 
 export interface CertificateData {
@@ -149,27 +150,7 @@ export function CertificateModal({
               </div>
 
               <div className="sm:text-right">
-                <svg
-                  viewBox="0 0 220 48"
-                  className="h-11 w-44 sm:ml-auto mb-1 text-slate-100"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  aria-label="Director Signature"
-                >
-                  <path
-                    d="M14 38 C20 12, 34 8, 30 22 C26 30, 18 28, 34 26 C44 25, 42 36, 26 38 C46 34, 58 14, 64 28 C68 36, 76 20, 82 30 C88 38, 96 16, 104 28 C110 36, 118 24, 126 30 C136 36, 148 14, 156 28 C162 36, 174 22, 188 28 C196 31, 204 26, 210 24"
-                    stroke="currentColor"
-                    strokeWidth="2.3"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M12 43 Q110 39 208 42"
-                    stroke="#10B981"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                  />
-                </svg>
+                <DirectorSignature className="h-12 w-48 sm:ml-auto mb-1 text-slate-100" />
                 <div className="text-sm text-white font-bold">{cert.issuer_name}</div>
                 <div className="text-xs text-emerald-400 font-medium">
                   {cert.issuer_role}, {cert.academy_name}
