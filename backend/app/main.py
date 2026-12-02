@@ -119,7 +119,6 @@ app.include_router(auth.router, prefix=settings.API_V1_STR)
 app.include_router(labs.router, prefix=settings.API_V1_STR)
 app.include_router(analytics.router, prefix=settings.API_V1_STR)
 app.include_router(admin.router, prefix=settings.API_V1_STR)
-app.include_router(terminal.router)
 
 @app.get("/health")
 async def health():
