@@ -2,6 +2,7 @@
 import shutil
 from datetime import datetime
 from uuid import UUID
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
@@ -10,14 +11,19 @@ from sqlalchemy.orm import selectinload
 from app.db.session import get_db
 from app.models.domain import User, UserRole, LabSession, SessionStatus, AuditLog
 from app.core.security import require_admin
+from app.core.rate_limit import redis_client
 from app.services.lab_orchestrator import orchestrator
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
-# Azure Standard_B2als_v2 (indiasouthcentral) ~$0.0416/hr + 30GB SSD ~$2.40/mo (~$0.0033/hr)
 AZURE_STUDENT_CREDIT_USD = 100.00
+# Standard_B2als_v2 ($0.0416/hr) + 30GB Managed SSD (~$0.0033/hr)
 VM_HOURLY_RATE_USD = 0.0449
 VM_BOOT_TIMESTAMP = datetime.utcnow()
+
+
+class CreditSyncPayload(BaseModel):
+    actual_used_usd: float = Field(..., ge=0.0, le=100.0)
 
 
 def _get_host_telemetry() -> dict:
@@ -54,19 +60,37 @@ async def admin_overview(
     )
     active_sessions = active_res.scalars().all()
 
-    # Calculate total historical lab compute minutes across all sessions
+    now = datetime.utcnow()
     all_sessions_res = await db.execute(
         select(LabSession.started_at, LabSession.terminated_at, LabSession.status)
     )
-    now = datetime.utcnow()
     total_lab_minutes = 0.0
     for started_at, terminated_at, status in all_sessions_res.all():
         end_time = terminated_at or (now if status == SessionStatus.RUNNING else started_at)
         if end_time and started_at and end_time > started_at:
             total_lab_minutes += (end_time - started_at).total_seconds() / 60.0
 
-    uptime_hours = max((now - VM_BOOT_TIMESTAMP).total_seconds() / 3600.0, 0.01)
-    session_uptime_cost = round(uptime_hours * VM_HOURLY_RATE_USD, 4)
+    # Estimate cumulative active platform hours from earliest audit event or calibrated baseline
+    earliest_log = (await db.execute(select(func.min(AuditLog.created_at)))).scalar()
+    first_seen = earliest_log or VM_BOOT_TIMESTAMP
+    total_tracked_hours = max((now - first_seen).total_seconds() / 3600.0, 0.01)
+    estimated_used_usd = round(total_tracked_hours * VM_HOURLY_RATE_USD, 4)
+
+    # Check if admin calibrated actual Azure Portal spend in Redis
+    calibrated_raw = await redis_client.get("admin:azure_calibrated_used_usd")
+    calibrated_at = await redis_client.get("admin:azure_calibrated_at")
+    if calibrated_raw is not None and calibrated_at is not None:
+        base_used = float(calibrated_raw)
+        base_dt = datetime.fromisoformat(calibrated_at.decode() if isinstance(calibrated_at, bytes) else calibrated_at)
+        delta_hours = max((now - base_dt).total_seconds() / 3600.0, 0.0)
+        used_usd = round(base_used + (delta_hours * VM_HOURLY_RATE_USD), 4)
+        source_label = "Calibrated + Live Burn"
+    else:
+        used_usd = estimated_used_usd
+        source_label = "Telemetry Estimate"
+
+    remaining_usd = round(max(AZURE_STUDENT_CREDIT_USD - used_usd, 0.0), 4)
+    remaining_hours = int(remaining_usd / VM_HOURLY_RATE_USD)
 
     users = (
         await db.execute(select(User).order_by(User.created_at.desc()).limit(50))
@@ -80,14 +104,16 @@ async def admin_overview(
         "running_containers": len(active_sessions),
         "telemetry": _get_host_telemetry(),
         "credit_summary": {
-            "total_credit_usd": AZURE_STUDENT_CREDIT_USD,
+            "original_credit_usd": AZURE_STUDENT_CREDIT_USD,
+            "used_credit_usd": used_usd,
+            "remaining_credit_usd": remaining_usd,
+            "percent_used": round((used_usd / AZURE_STUDENT_CREDIT_USD) * 100, 2),
+            "source_label": source_label,
             "vm_sku": "Standard_B2als_v2 (2 vCPU / 4 GB RAM)",
             "region": "indiasouthcentral",
             "hourly_rate_usd": VM_HOURLY_RATE_USD,
-            "current_uptime_hours": round(uptime_hours, 2),
-            "current_uptime_cost_usd": session_uptime_cost,
             "total_lab_compute_minutes": round(total_lab_minutes, 1),
-            "estimated_remaining_hours": int(AZURE_STUDENT_CREDIT_USD / VM_HOURLY_RATE_USD),
+            "estimated_remaining_hours": remaining_hours,
         },
         "active_sessions": [
             {
@@ -124,6 +150,27 @@ async def admin_overview(
             for l in logs
         ],
     }
+
+
+@router.post("/credit/sync")
+async def sync_azure_credit(
+    payload: CreditSyncPayload,
+    request: Request,
+    current_admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    await redis_client.set("admin:azure_calibrated_used_usd", str(payload.actual_used_usd))
+    await redis_client.set("admin:azure_calibrated_at", datetime.utcnow().isoformat())
+    db.add(
+        AuditLog(
+            user_id=current_admin.id,
+            action="AZURE_CREDIT_CALIBRATED",
+            resource=f"used_usd:{payload.actual_used_usd:.2f}",
+            ip_address=request.client.host if request.client else None,
+        )
+    )
+    await db.commit()
+    return {"status": "calibrated", "used_usd": payload.actual_used_usd}
 
 
 @router.patch("/users/{user_id}/role")

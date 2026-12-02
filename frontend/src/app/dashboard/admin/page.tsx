@@ -10,6 +10,8 @@ export default function AdminDashboard() {
   const [data, setData] = useState<any>(null);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [terminatingId, setTerminatingId] = useState<string | null>(null);
+  const [syncInput, setSyncInput] = useState("");
+  const [syncing, setSyncing] = useState(false);
 
   const loadData = () =>
     api
@@ -26,6 +28,24 @@ export default function AdminDashboard() {
     const timer = setInterval(loadData, 15000);
     return () => clearInterval(timer);
   }, []);
+
+  const handleSyncCredit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = parseFloat(syncInput);
+    if (isNaN(val) || val < 0 || val > 100) return;
+    setSyncing(true);
+    setBanner(null);
+    try {
+      await api.post("/admin/credit/sync", { actual_used_usd: val });
+      setSyncInput("");
+      setBanner({ type: "ok", text: `Azure credit baseline calibrated to $${val.toFixed(2)} used.` });
+      loadData();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Calibration failed." });
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const changeRole = async (userId: string, role: string) => {
     setBanner(null);
@@ -97,44 +117,83 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* Azure Student Credit & VM Telemetry Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-          <div className="text-xs text-slate-400">Azure Student Grant</div>
-          <div className="text-2xl font-bold text-emerald-400 mt-1">
-            ${Number(credit.total_credit_usd || 100).toFixed(2)}
+      {/* Azure Student Credit Ledger: Original vs Used vs Remaining */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
+        <div className="flex flex-wrap justify-between items-center gap-4">
+          <div>
+            <h2 className="text-lg font-bold">Azure for Students Credit Ledger</h2>
+            <p className="text-xs text-slate-400">
+              {credit.vm_sku} • {credit.region} (${credit.hourly_rate_usd}/hr) • Source:{" "}
+              <span className="text-emerald-400 font-medium">{credit.source_label}</span>
+            </p>
           </div>
-          <div className="text-xs text-slate-500 mt-1">
-            ~{credit.estimated_remaining_hours || 2227} hrs total runtime capacity
+
+          <form onSubmit={handleSyncCredit} className="flex items-center gap-2">
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              max="100"
+              placeholder="Portal Used ($)"
+              value={syncInput}
+              onChange={(e) => setSyncInput(e.target.value)}
+              className="w-36 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={syncing}
+              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition"
+            >
+              {syncing ? "Syncing..." : "Calibrate Used"}
+            </button>
+          </form>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+            <div className="text-xs text-slate-400">Original Grant</div>
+            <div className="text-2xl font-bold text-slate-100 mt-1">
+              ${Number(credit.original_credit_usd || 100).toFixed(2)}
+            </div>
+            <div className="text-xs text-slate-500 mt-1">12-month Student Allocation</div>
+          </div>
+
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+            <div className="text-xs text-slate-400">Used Credit</div>
+            <div className="text-2xl font-bold text-amber-400 mt-1">
+              ${Number(credit.used_credit_usd || 0).toFixed(4)}
+            </div>
+            <div className="text-xs text-slate-500 mt-1">
+              {credit.percent_used ?? 0}% consumed ({credit.total_lab_compute_minutes ?? 0} lab mins)
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
+            <div className="text-xs text-emerald-300">Remaining Balance</div>
+            <div className="text-2xl font-bold text-emerald-400 mt-1">
+              ${Number(credit.remaining_credit_usd ?? 100).toFixed(4)}
+            </div>
+            <div className="text-xs text-slate-400 mt-1">
+              ~{credit.estimated_remaining_hours ?? 2227} hrs compute left
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+            <div className="text-xs text-slate-400">Host RAM &amp; SSD</div>
+            <div className="text-lg font-bold text-slate-100 mt-1">
+              {tel.ram_used_mb} / {tel.ram_total_mb} MB
+            </div>
+            <div className="text-xs text-slate-500 mt-1">
+              Disk: {tel.disk_used_gb} / {tel.disk_total_gb} GB
+            </div>
           </div>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-          <div className="text-xs text-slate-400">Current Session Burn ({credit.region})</div>
-          <div className="text-2xl font-bold text-amber-400 mt-1">
-            ${Number(credit.current_uptime_cost_usd || 0).toFixed(4)}
-          </div>
-          <div className="text-xs text-slate-500 mt-1">
-            {credit.current_uptime_hours}h uptime @ ${credit.hourly_rate_usd}/hr
-          </div>
-        </div>
-
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-          <div className="text-xs text-slate-400">Cumulative Lab Compute</div>
-          <div className="text-2xl font-bold text-slate-100 mt-1">
-            {credit.total_lab_compute_minutes ?? 0} mins
-          </div>
-          <div className="text-xs text-slate-500 mt-1">{credit.vm_sku}</div>
-        </div>
-
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-          <div className="text-xs text-slate-400">Host RAM &amp; SSD Utilization</div>
-          <div className="text-lg font-bold text-slate-100 mt-1">
-            {tel.ram_used_mb} / {tel.ram_total_mb} MB RAM
-          </div>
-          <div className="text-xs text-slate-500 mt-1">
-            Disk: {tel.disk_used_gb} / {tel.disk_total_gb} GB
-          </div>
+        <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+          <div
+            className="h-full bg-emerald-400 transition-all"
+            style={{ width: `${Math.min(100, Math.max(1, 100 - Number(credit.percent_used || 0)))}%` }}
+          />
         </div>
       </div>
 
