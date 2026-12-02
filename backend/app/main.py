@@ -128,3 +128,24 @@ app.include_router(terminal.router)
 @app.get("/health")
 async def health():
     return {"status": "healthy", "service": "cyberrange-academy-api"}
+# Additive Enterprise Networking Engine (ENE) Extension Mount
+from app.ene.api.router import router as ene_router
+from app.ene.api.ws import ws_router as ene_ws_router
+app.include_router(ene_router, prefix="/api/v1")
+app.include_router(ene_ws_router, prefix="/api/v1")
+
+# Additive ENE Phase B Router Mount (STP, DHCP, ACL)
+from app.ene.api.phase_b_router import phase_b_router
+app.include_router(phase_b_router, prefix="/api/v1")
+
+# Additive ENE Phase C Router Mount (OSPF, HSRP, NAT)
+from app.ene.api.phase_c_router import phase_c_router
+app.include_router(phase_c_router, prefix="/api/v1")
+
+# Additive ENE Phase D Router Mount (Packet Flow Visualization Engine)
+from app.ene.api.phase_d_router import phase_d_router
+app.include_router(phase_d_router, prefix="/api/v1")
+
+# Additive ENE Phase E Router Mount (Troubleshooting Scenario Engine)
+from app.ene.api.phase_e_router import phase_e_router
+app.include_router(phase_e_router, prefix="/api/v1")
