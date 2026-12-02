@@ -1,14 +1,14 @@
 import uuid
 from sqlalchemy import select
 from app.db.session import AsyncSessionLocal
-from app.models.domain import LabTemplate, LabCategory, DifficultyLevel
+from app.models.domain import LabTemplate, LabCategory
 
 CURRICULUM_LABS = [
     {
         "slug": "ccna-itn-device-hardening-ssh",
         "title": "CCNA ITN Lab: Router Hardening, Console Security & SSHv2",
         "description": "Configure hostname, encrypted enable secret, local AAA user, 2048-bit RSA keys, secure console line, and SSH-only VTY access on R1.",
-        "difficulty": DifficultyLevel.BEGINNER,
+        "difficulty": "Beginner",
         "ttl_minutes": 60,
         "instructions_md": (
             "### CCNA ITN: Initial Router Hardening & SSHv2 (100 Pts)\n\n"
@@ -35,7 +35,7 @@ CURRICULUM_LABS = [
         "slug": "ccna-srwe-intervlan-roas",
         "title": "CCNA SRWE Lab: VLANs, 802.1Q Trunks & Router-on-a-Stick",
         "description": "Configure VLAN 10 and VLAN 20 on SW1, establish an 802.1Q trunk to R1, and route inter-VLAN traffic between PC1 and PC2.",
-        "difficulty": DifficultyLevel.INTERMEDIATE,
+        "difficulty": "Intermediate",
         "ttl_minutes": 90,
         "instructions_md": (
             "### CCNA SRWE: VLANs, 802.1Q Trunks & Router-on-a-Stick (100 Pts)\n\n"
@@ -66,7 +66,7 @@ CURRICULUM_LABS = [
         "slug": "ccna-ensa-multi-router-ospf",
         "title": "CCNA ENSA Lab: 3-Router Single-Area OSPFv2 & Default Route",
         "description": "Configure point-to-point transit links, Loopback0 Router-IDs, and OSPFv2 Area 0 adjacencies across R1, R2, and R3.",
-        "difficulty": DifficultyLevel.INTERMEDIATE,
+        "difficulty": "Intermediate",
         "ttl_minutes": 90,
         "instructions_md": (
             "### CCNA ENSA: Multi-Router Single-Area OSPFv2 (100 Pts)\n\n"
@@ -95,7 +95,7 @@ CURRICULUM_LABS = [
         "slug": "ccnp-encor-bgp-dual-isp",
         "title": "CCNP ENCOR Lab: Dual-ISP eBGP & Local-Preference Path Control",
         "description": "Establish eBGP peering from Enterprise AS 65001 to ISP-A (AS 65100) and ISP-B (AS 65200), and steer outbound traffic via Local Preference.",
-        "difficulty": DifficultyLevel.ADVANCED,
+        "difficulty": "Advanced",
         "ttl_minutes": 120,
         "instructions_md": (
             "### CCNP ENCOR: Dual-ISP eBGP & Path Attribute Manipulation (100 Pts)\n\n"
@@ -123,7 +123,7 @@ CURRICULUM_LABS = [
         "slug": "ccnp-enarsi-vrf-lite-redistribution",
         "title": "CCNP ENARSI Lab: VRF-Lite Customer Isolation & Route Redistribution",
         "description": "Isolate Customer-A and Customer-B routing domains on PE1 using VRF-Lite with overlapping IPv4 subnets.",
-        "difficulty": DifficultyLevel.ADVANCED,
+        "difficulty": "Advanced",
         "ttl_minutes": 120,
         "instructions_md": (
             "### CCNP ENARSI: VRF-Lite Multi-Tenant Separation (100 Pts)\n\n"
