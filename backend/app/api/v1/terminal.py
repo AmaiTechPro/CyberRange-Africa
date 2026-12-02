@@ -1,10 +1,20 @@
 import asyncio
 import json
 import re
+from uuid import UUID
 import aiodocker
-from fastapi import WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
+from jose import JWTError, jwt
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.config import settings
 from app.core.rate_limit import redis_client
+from app.db.session import get_db
+from app.models.domain import LabSession, SessionStatus, User
+
+router = APIRouter(tags=["terminal"])
+
 
 async def bridge_terminal_websocket(websocket: WebSocket, container_id: str, session_id: str, node: str | None = None):
     docker = aiodocker.Docker(url=settings.DOCKER_HOST)
@@ -64,3 +74,50 @@ async def bridge_terminal_websocket(websocket: WebSocket, container_id: str, ses
         await asyncio.gather(container_to_ws(), ws_to_container())
     finally:
         await docker.close()
+
+
+@router.websocket("/ws/terminal/{session_id}")
+async def terminal_ws_endpoint(
+    websocket: WebSocket,
+    session_id: str,
+    token: str = Query(...),
+    node: str | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        user_id_str = payload.get("sub")
+        if not user_id_str:
+            await websocket.close(code=1008)
+            return
+        user_uuid = UUID(user_id_str)
+        session_uuid = UUID(session_id)
+    except (JWTError, ValueError):
+        await websocket.close(code=1008)
+        return
+
+    user = (await db.execute(select(User).where(User.id == user_uuid))).scalar_one_or_none()
+    if not user or not user.is_active:
+        await websocket.close(code=1008)
+        return
+
+    session = (await db.execute(select(LabSession).where(LabSession.id == session_uuid))).scalar_one_or_none()
+    if not session or session.user_id != user.id or not session.container_id or session.status != SessionStatus.RUNNING:
+        await websocket.close(code=1008)
+        return
+
+    await websocket.accept()
+    try:
+        await bridge_terminal_websocket(
+            websocket=websocket,
+            container_id=session.container_id,
+            session_id=str(session.id),
+            node=node,
+        )
+    except WebSocketDisconnect:
+        pass
+    except Exception as exc:
+        try:
+            await websocket.send_text(f"\r\n[Terminal Bridge Error] {exc}\r\n")
+        except Exception:
+            pass
