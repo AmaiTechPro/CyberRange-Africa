@@ -86,6 +86,55 @@ CONFIG_COMMANDS = {
     "end": "Exit from configure mode",
 }
 
+
+IOS_TAB_TREE = {
+    "user": ["enable", "show", "ping", "traceroute", "exit", "quit"],
+    "priv": [
+        "configure", "terminal", "show", "running-config", "startup-config",
+        "ip", "interface", "brief", "route", "ospf", "eigrp", "bgp", "protocols",
+        "ssh", "vlan", "spanning-tree", "interfaces", "version",
+        "write", "memory", "copy", "erase", "reload", "ping", "traceroute", "disable", "exit"
+    ],
+    "config": [
+        "hostname", "enable", "secret", "service", "password-encryption",
+        "banner", "motd", "ip", "domain-name", "route", "access-list", "ssh", "version",
+        "crypto", "key", "generate", "rsa", "modulus",
+        "username", "privilege", "vlan", "name", "vrf", "definition",
+        "interface", "GigabitEthernet", "FastEthernet", "Loopback", "Vlan", "Port-channel",
+        "router", "ospf", "eigrp", "bgp", "route-map", "line", "con", "vty",
+        "spanning-tree", "mode", "rapid-pvst", "no", "do", "exit", "end"
+    ],
+    "config-if": [
+        "description", "ip", "address", "nat", "inside", "outside", "access-group",
+        "ipv6", "encapsulation", "dot1Q", "switchport", "mode", "access", "trunk",
+        "allowed", "native", "vlan", "spanning-tree", "portfast", "bpduguard", "enable",
+        "standby", "priority", "vrf", "forwarding", "shutdown", "no", "do", "exit", "end"
+    ],
+    "config-router": [
+        "router-id", "network", "area", "passive-interface", "default-information",
+        "originate", "neighbor", "remote-as", "redistribute", "no", "do", "exit", "end"
+    ],
+    "config-line": [
+        "password", "login", "local", "logging", "synchronous",
+        "transport", "input", "ssh", "telnet", "exec-timeout", "no", "do", "exit", "end"
+    ],
+}
+
+ENDPOINT_TAB_WORDS = [
+    "ip", "dhcp", "dns", "clear", "show", "arp", "ipconfig", "/all",
+    "ping", "tracert", "traceroute", "nslookup", "ssh", "telnet", "save", "help", "exit"
+]
+
+def setup_cisco_readline(words_provider):
+    readline.set_completer_delims(" \t\n")
+    def completer(text, state):
+        words = words_provider()
+        low = text.lower()
+        matches = [w + " " for w in words if w.lower().startswith(low)]
+        return matches[state] if state < len(matches) else None
+    readline.set_completer(completer)
+    readline.parse_and_bind("tab: complete")
+
 def canonical_if(raw_if: str) -> str:
     s = raw_if.strip()
     m = re.match(r"^(gi|gigabitethernet|fa|fastethernet|te|tengigabitethernet|lo|loopback|tu|tunnel|po|port-channel|vl|vlan)\s*([\d/\.]+)$", s, re.I)
@@ -698,17 +747,24 @@ class CiscoIOSShell:
         return True
 
     def repl(self):
-        readline.parse_and_bind("tab: complete")
+        setup_cisco_readline(lambda: IOS_TAB_TREE.get(self.mode, IOS_TAB_TREE["config"]))
         print(f"\nConnected to {self.state['hostname']} ({self.node}) — Cisco IOS-XE / FRRouting NetLab CLI")
-        print("Type '?' for context help, 'configure terminal' to enter config mode.\n")
+        print("Shortcuts: <Tab> command completion | '?' context help | Ctrl+Z return to privileged EXEC.\n")
         while True:
             try:
                 line = input(f"{self.prompt()} ")
                 if not self.execute_line(line):
                     break
-            except (EOFError, KeyboardInterrupt):
+            except KeyboardInterrupt:
                 print()
-                break
+                if self.mode.startswith("config"):
+                    self.mode = "priv"
+            except EOFError:
+                print()
+                if self.mode.startswith("config"):
+                    self.mode = "priv"
+                else:
+                    break
 
 
 
@@ -982,7 +1038,7 @@ LPORT       : 20000
         return True
 
     def repl(self):
-        readline.parse_and_bind("tab: complete")
+        setup_cisco_readline(lambda: ENDPOINT_TAB_WORDS)
         print(f"\nConnected to {self.hostname} ({self.node}) — Cisco Packet Tracer Endpoint CLI")
         print("Type '?' for help (ip, ip dhcp, ipconfig, show ip, ping, tracert, arp, ssh).\n")
         while True:

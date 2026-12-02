@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { AcademyLogo } from "@/components/AcademyLogo";
 
 interface UserProfile {
   full_name: string;
@@ -56,8 +57,8 @@ export default function Navbar() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
         <div className="flex items-center gap-6">
           <Link href={dashboardHref} className="flex items-center gap-2 font-bold text-slate-100">
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-            <span>CyberRange Academy</span>
+            <AcademyLogo size={30} />
+            <span className="tracking-tight">CyberRange <span className="text-emerald-400">Academy</span></span>
           </Link>
           <nav className="hidden sm:flex items-center gap-4 text-sm">
             <Link

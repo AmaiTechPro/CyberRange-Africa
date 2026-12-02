@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.security import get_current_user
 from app.db.session import get_db
-from app.models.domain import Certificate, LabTemplate, User
+from app.models.domain import Certificate, LabSession, LabTemplate, SessionStatus, User
 
 router = APIRouter(prefix="/certificates", tags=["Certificates & Credentials"])
 
@@ -113,4 +113,58 @@ async def verify_certificate_public(
     return {
         "valid": True,
         "certificate": serialize_certificate(cert),
+    }
+
+
+@router.get("/transcript")
+async def get_student_transcript(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    certs_res = await db.execute(
+        select(Certificate)
+        .where(Certificate.user_id == user.id)
+        .order_by(Certificate.issued_at.asc())
+    )
+    certs = [serialize_certificate(c) for c in certs_res.scalars().all()]
+
+    sess_res = await db.execute(
+        select(LabSession, LabTemplate)
+        .join(LabTemplate, LabSession.template_id == LabTemplate.id)
+        .where(LabSession.user_id == user.id)
+        .order_by(LabSession.started_at.desc())
+    )
+    records = []
+    seen_templates = set()
+    for sess, tmpl in sess_res.all():
+        if tmpl.id in seen_templates and sess.status != SessionStatus.COMPLETED:
+            continue
+        seen_templates.add(tmpl.id)
+        matching_cert = next((c for c in certs if c["lab_template_id"] == str(tmpl.id)), None)
+        records.append({
+            "session_id": str(sess.id),
+            "title": tmpl.title,
+            "category": tmpl.category.value if hasattr(tmpl.category, "value") else str(tmpl.category),
+            "difficulty": tmpl.difficulty,
+            "status": sess.status.value if hasattr(sess.status, "value") else str(sess.status),
+            "score": sess.score,
+            "max_points": tmpl.max_points,
+            "completed_at": (matching_cert["issued_at"] if matching_cert else sess.started_at.isoformat()),
+            "certificate_number": matching_cert["certificate_number"] if matching_cert else None,
+        })
+
+    return {
+        "student": {
+            "full_name": user.full_name,
+            "email": user.email,
+            "country": user.country,
+            "xp_points": user.xp_points,
+        },
+        "academy": {
+            "name": settings.ACADEMY_NAME,
+            "issuer_name": settings.ACADEMY_ISSUER_NAME,
+            "issuer_role": settings.ACADEMY_ISSUER_ROLE,
+        },
+        "certificates": certs,
+        "records": records,
     }
