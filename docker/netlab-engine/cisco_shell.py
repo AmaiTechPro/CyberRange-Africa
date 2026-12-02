@@ -4,8 +4,12 @@ import json
 import os
 import re
 import readline
+import select
 import subprocess
 import sys
+import termios
+import time
+import tty
 from pathlib import Path
 
 STATE_ROOT = Path("/var/lib/netlab")
@@ -21,6 +25,10 @@ EXEC_COMMANDS = {
     "write": "Write running configuration to memory, network, or terminal",
     "erase": "Erase a filesystem",
     "reload": "Halt and perform a cold restart",
+    "terminal": "Set terminal line parameters",
+    "telnet": "Open a telnet connection",
+    "ssh": "Open a secure shell client connection",
+    "resume": "Resume an active network connection",
     "clear": "Reset functions",
     "debug": "Debugging functions",
     "undebug": "Disable debugging functions",
@@ -46,6 +54,8 @@ SHOW_SUBCOMMANDS = {
     "route-map": "route-map information",
     "port-security": "Show secure port information",
     "ntp": "Network time protocol",
+    "history": "Display the session command history",
+    "sessions": "Information about Telnet and SSH connections",
 }
 
 SHOW_IP_SUBCOMMANDS = {
@@ -173,6 +183,262 @@ def cidr_from_mask(mask: str) -> int:
         return int(mask[1:])
     return sum(bin(int(x)).count("1") for x in mask.split("."))
 
+
+class CiscoLineEditor:
+    """Authentic Cisco IOS-XE raw-TTY line editor, history buffer, kill-ring, and ? / <Tab> engine."""
+
+    def __init__(self, shell):
+        self.shell = shell
+        self.history: list[str] = []
+        self.kill_ring: str = ""
+
+    def _read_key(self, fd: int) -> str:
+        ch = os.read(fd, 1)
+        if not ch:
+            return "EOF"
+        if ch == b"\x1b":
+            r, _, _ = select.select([fd], [], [], 0.04)
+            if not r:
+                return "ESC"
+            seq = os.read(fd, 1)
+            if seq in (b"[", b"O"):
+                r2, _, _ = select.select([fd], [], [], 0.04)
+                if not r2:
+                    return "ESC"
+                code = os.read(fd, 1)
+                if code == b"A":
+                    return "UP"
+                if code == b"B":
+                    return "DOWN"
+                if code == b"C":
+                    return "RIGHT"
+                if code == b"D":
+                    return "LEFT"
+                if code == b"H":
+                    return "HOME"
+                if code == b"F":
+                    return "END"
+                if code in (b"1", b"3", b"4", b"7", b"8"):
+                    r3, _, _ = select.select([fd], [], [], 0.04)
+                    if r3:
+                        os.read(fd, 1)
+                    if code == b"3":
+                        return "DEL"
+                    if code in (b"1", b"7"):
+                        return "HOME"
+                    if code in (b"4", b"8"):
+                        return "END"
+            return "ESC"
+        return ch.decode("latin1", errors="ignore")
+
+    def _redraw(self, prompt_str: str, buf: list[str], cursor: int):
+        text = "".join(buf)
+        sys.stdout.write(f"\r\x1b[2K{prompt_str} {text}")
+        back = len(buf) - cursor
+        if back > 0:
+            sys.stdout.write(f"\x1b[{back}D")
+        sys.stdout.flush()
+
+    def readline_ios(self, prompt_fn) -> tuple[str, str]:
+        """Returns (event, line) where event is 'LINE', 'CTRL_Z', 'CTRL_C', 'BREAK', or 'EOF'."""
+        if not sys.stdin.isatty():
+            try:
+                return "LINE", input(f"{prompt_fn()} ")
+            except EOFError:
+                return "EOF", ""
+
+        fd = sys.stdin.fileno()
+        old_attrs = termios.tcgetattr(fd)
+        buf: list[str] = []
+        cursor = 0
+        hist_idx = len(self.history)
+        draft_line = ""
+
+        sys.stdout.write(f"{prompt_fn()} ")
+        sys.stdout.flush()
+
+        try:
+            tty.setraw(fd)
+            while True:
+                key = self._read_key(fd)
+
+                if key == "EOF":
+                    sys.stdout.write("\r\n")
+                    sys.stdout.flush()
+                    return "EOF", ""
+
+                # Enter / Return
+                if key in ("\r", "\n"):
+                    sys.stdout.write("\r\n")
+                    sys.stdout.flush()
+                    line = "".join(buf)
+                    if line.strip() and (not self.history or self.history[-1] != line):
+                        self.history.append(line)
+                        if len(self.history) > 50:
+                            self.history.pop(0)
+                    return "LINE", line
+
+                # Ctrl+C: Cancel current line cleanly
+                if key == "\x03":
+                    sys.stdout.write("^C\r\n")
+                    sys.stdout.flush()
+                    return "CTRL_C", ""
+
+                # Ctrl+Z: Immediately exit config mode to privileged EXEC
+                if key == "\x1a":
+                    sys.stdout.write("\r\n")
+                    sys.stdout.flush()
+                    return "CTRL_Z", ""
+
+                # Ctrl+Shift+6 (0x1E): Cisco Break / Escape sequence
+                if key == "\x1e":
+                    sys.stdout.write("\r\n")
+                    sys.stdout.flush()
+                    return "BREAK", ""
+
+                # Immediate '?' Context-Sensitive Help (without pressing Enter!)
+                if key == "?":
+                    current_text = "".join(buf[:cursor])
+                    sys.stdout.write("?\r\n")
+                    sys.stdout.flush()
+                    termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)
+                    try:
+                        self.shell.print_context_help(current_text)
+                    finally:
+                        tty.setraw(fd)
+                    self._redraw(prompt_fn(), buf, cursor)
+                    continue
+
+                # <Tab> Command Auto-Completion
+                if key == "\t":
+                    current_text = "".join(buf[:cursor])
+                    termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)
+                    try:
+                        completed, options = self.shell.complete_line(current_text)
+                    finally:
+                        tty.setraw(fd)
+                    if completed is not None:
+                        tail = buf[cursor:]
+                        buf = list(completed) + tail
+                        cursor = len(completed)
+                        self._redraw(prompt_fn(), buf, cursor)
+                    elif options:
+                        sys.stdout.write("\r\n" + "  ".join(options) + "\r\n")
+                        self._redraw(prompt_fn(), buf, cursor)
+                    continue
+
+                # Cursor Navigation: Ctrl+A / Home
+                if key in ("\x01", "HOME"):
+                    cursor = 0
+                    self._redraw(prompt_fn(), buf, cursor)
+                    continue
+
+                # Cursor Navigation: Ctrl+E / End
+                if key in ("\x05", "END"):
+                    cursor = len(buf)
+                    self._redraw(prompt_fn(), buf, cursor)
+                    continue
+
+                # Cursor Left: Ctrl+B / Left Arrow
+                if key in ("\x02", "LEFT"):
+                    if cursor > 0:
+                        cursor -= 1
+                        self._redraw(prompt_fn(), buf, cursor)
+                    continue
+
+                # Cursor Right: Ctrl+F / Right Arrow
+                if key in ("\x06", "RIGHT"):
+                    if cursor < len(buf):
+                        cursor += 1
+                        self._redraw(prompt_fn(), buf, cursor)
+                    continue
+
+                # History Up: Up Arrow / Ctrl+P
+                if key in ("UP", "\x10"):
+                    if self.history and hist_idx > 0:
+                        if hist_idx == len(self.history):
+                            draft_line = "".join(buf)
+                        hist_idx -= 1
+                        buf = list(self.history[hist_idx])
+                        cursor = len(buf)
+                        self._redraw(prompt_fn(), buf, cursor)
+                    continue
+
+                # History Down: Down Arrow / Ctrl+N
+                if key in ("DOWN", "\x0e"):
+                    if hist_idx < len(self.history):
+                        hist_idx += 1
+                        if hist_idx == len(self.history):
+                            buf = list(draft_line)
+                        else:
+                            buf = list(self.history[hist_idx])
+                        cursor = len(buf)
+                        self._redraw(prompt_fn(), buf, cursor)
+                    continue
+
+                # Backspace / Ctrl+H
+                if key in ("\x7f", "\x08"):
+                    if cursor > 0:
+                        buf.pop(cursor - 1)
+                        cursor -= 1
+                        self._redraw(prompt_fn(), buf, cursor)
+                    continue
+
+                # Delete / Ctrl+D
+                if key in ("DEL", "\x04"):
+                    if cursor < len(buf):
+                        buf.pop(cursor)
+                        self._redraw(prompt_fn(), buf, cursor)
+                    continue
+
+                # Ctrl+W: Delete previous word into kill-ring
+                if key == "\x17":
+                    if cursor > 0:
+                        end_idx = cursor
+                        while cursor > 0 and buf[cursor - 1] == " ":
+                            cursor -= 1
+                        while cursor > 0 and buf[cursor - 1] != " ":
+                            cursor -= 1
+                        self.kill_ring = "".join(buf[cursor:end_idx])
+                        del buf[cursor:end_idx]
+                        self._redraw(prompt_fn(), buf, cursor)
+                    continue
+
+                # Ctrl+U: Cut entire line into kill-ring
+                if key == "\x15":
+                    if buf:
+                        self.kill_ring = "".join(buf)
+                        buf = []
+                        cursor = 0
+                        self._redraw(prompt_fn(), buf, cursor)
+                    continue
+
+                # Ctrl+K: Cut from cursor to end of line into kill-ring
+                if key == "\x0b":
+                    if cursor < len(buf):
+                        self.kill_ring = "".join(buf[cursor:])
+                        del buf[cursor:]
+                        self._redraw(prompt_fn(), buf, cursor)
+                    continue
+
+                # Ctrl+Y: Paste (yank) kill-ring buffer at cursor
+                if key == "\x19":
+                    if self.kill_ring:
+                        ins = list(self.kill_ring)
+                        buf[cursor:cursor] = ins
+                        cursor += len(ins)
+                        self._redraw(prompt_fn(), buf, cursor)
+                    continue
+
+                # Printable ASCII character
+                if len(key) == 1 and 32 <= ord(key) <= 126:
+                    buf.insert(cursor, key)
+                    cursor += 1
+                    self._redraw(prompt_fn(), buf, cursor)
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)
+
+
 class CiscoIOSShell:
     def __init__(self, node: str):
         self.node = node
@@ -185,6 +451,10 @@ class CiscoIOSShell:
 
         self.mode = "priv"  # user, priv, config, config-if, config-router, config-line, config-vrf, config-route-map, config-nacl
         self.ctx_name = ""
+        self.vty_range = (0, 4)
+        self.term_length = 24
+        self.suspended_sessions: list[dict] = []
+        self.editor = CiscoLineEditor(self)
         self.state = self._load_state()
 
     def _default_state(self) -> dict:
@@ -210,6 +480,7 @@ class CiscoIOSShell:
             "stp_priority": {},
             "line_con": {"password": None, "login": None, "logging_sync": False, "exec_timeout": "10 0"},
             "line_vty": {"password": None, "login": None, "transport_input": "ssh", "logging_sync": False, "exec_timeout": "10 0"},
+            "line_vty_5_15": {"password": None, "login": None, "transport_input": "ssh", "logging_sync": False, "exec_timeout": "10 0"},
         }
 
     def _load_state(self) -> dict:
@@ -231,6 +502,223 @@ class CiscoIOSShell:
             args += ["-c", c]
         res = subprocess.run(args, text=True, capture_output=True)
         return (res.stdout + res.stderr).strip()
+
+
+    def _context_dict(self, tokens: list[str]) -> dict[str, str]:
+        if self.mode in ("user", "priv"):
+            if not tokens:
+                return EXEC_COMMANDS
+            if tokens[0].lower().startswith("sh"):
+                if len(tokens) == 1:
+                    return SHOW_SUBCOMMANDS
+                if len(tokens) >= 2 and tokens[1].lower().startswith("ip"):
+                    return SHOW_IP_SUBCOMMANDS
+                return SHOW_SUBCOMMANDS
+            if tokens[0].lower().startswith("conf"):
+                return {"terminal": "Configure from the terminal"}
+            if tokens[0].lower().startswith("term"):
+                return {"length": "Set number of lines on a screen"}
+            return EXEC_COMMANDS
+        if self.mode == "config":
+            if not tokens:
+                return CONFIG_COMMANDS
+            t0 = tokens[0].lower()
+            if t0.startswith("int"):
+                return {
+                    "GigabitEthernet": "GigabitEthernet IEEE 802.3z",
+                    "FastEthernet": "FastEthernet IEEE 802.3",
+                    "Loopback": "Loopback interface",
+                    "Vlan": "Catalyst Vlans",
+                    "Port-channel": "Ethernet Channel of interfaces",
+                }
+            if t0.startswith("rou"):
+                return {"ospf": "Open Shortest Path First (OSPF)", "eigrp": "Enhanced Interior Gateway Routing Protocol (EIGRP)", "bgp": "Border Gateway Protocol (BGP)"}
+            if t0.startswith("ip"):
+                return {"route": "Establish static routes", "domain-name": "Define the default domain name", "ssh": "Configure SSH options", "access-list": "Named access-list", "dhcp": "Configure DHCP server"}
+            if t0.startswith("lin"):
+                return {"con": "Primary terminal line", "vty": "Virtual terminal (lines 0-15)"}
+            if t0.startswith("do"):
+                return EXEC_COMMANDS
+            return CONFIG_COMMANDS
+        if self.mode == "config-if":
+            return {
+                "description": "Interface specific description",
+                "ip": "Interface Internet Protocol config commands",
+                "ipv6": "IPv6 interface subcommands",
+                "encapsulation": "Set encapsulation type for an interface",
+                "switchport": "Set switching mode characteristics",
+                "spanning-tree": "Spanning Tree Subsystem",
+                "standby": "HSRP interface configuration commands",
+                "vrf": "VPN Routing/Forwarding parameters",
+                "shutdown": "Shutdown the selected interface",
+                "no": "Negate a command or set its defaults",
+                "do": "To run exec commands in config mode",
+                "exit": "Exit from interface configuration mode",
+                "end": "Exit from configure mode",
+            }
+        if self.mode == "config-router":
+            return {
+                "router-id": "Router-id for this routing process",
+                "network": "Enable routing on an IP network",
+                "passive-interface": "Suppress routing updates on an interface",
+                "default-information": "Control distribution of default information",
+                "neighbor": "Specify a neighbor router",
+                "redistribute": "Redistribute information from another routing protocol",
+                "no": "Negate a command or set its defaults",
+                "do": "To run exec commands in config mode",
+                "exit": "Exit from routing protocol configuration mode",
+                "end": "Exit from configure mode",
+            }
+        if self.mode == "config-line":
+            return {
+                "password": "Set a password",
+                "login": "Enable password checking",
+                "logging": "Modify message logging facilities",
+                "transport": "Define transport protocols for line",
+                "exec-timeout": "Set the EXEC timeout",
+                "no": "Negate a command or set its defaults",
+                "do": "To run exec commands in config mode",
+                "exit": "Exit from line configuration mode",
+                "end": "Exit from configure mode",
+            }
+        return CONFIG_COMMANDS
+
+    def print_context_help(self, current_text: str):
+        trailing_space = current_text.endswith(" ") or current_text == ""
+        parts = current_text.strip().split()
+        if trailing_space:
+            table = self._context_dict(parts)
+            prefix = ""
+        else:
+            table = self._context_dict(parts[:-1])
+            prefix = parts[-1].lower()
+
+        matches = {k: v for k, v in table.items() if k.lower().startswith(prefix)}
+        if not matches:
+            print("% Unrecognized command")
+            return
+        for k, desc in matches.items():
+            print(f"  {k:<22} {desc}")
+
+    def complete_line(self, current_text: str) -> tuple[str | None, list[str]]:
+        if not current_text or current_text.endswith(" "):
+            return None, []
+        parts = current_text.split()
+        # Expand every completed preceding token + current token
+        expanded = []
+        for idx, tok in enumerate(parts):
+            table = self._context_dict(expanded)
+            low = tok.lower()
+            # Handle attached interface shorthand like g0/0 or gi0/1
+            m_if = re.match(r"^(gi|gigabitethernet|fa|fastethernet|lo|loopback|vl|vlan)([\d/\.]+)$", tok, re.I)
+            if m_if and idx >= 1 and expanded and expanded[-1].lower() == "interface":
+                expanded.append(canonical_if(tok))
+                continue
+            matches = [k for k in table if k.lower().startswith(low)]
+            if idx == len(parts) - 1:
+                if len(matches) == 1:
+                    expanded.append(matches[0])
+                    return " ".join(expanded) + " ", []
+                if len(matches) > 1:
+                    return None, matches
+                return None, []
+            else:
+                if len(matches) == 1:
+                    expanded.append(matches[0])
+                else:
+                    expanded.append(tok)
+        return None, []
+
+    def print_paged(self, text: str):
+        if not text:
+            return
+        lines = text.splitlines()
+        if self.term_length <= 0 or len(lines) <= self.term_length or not sys.stdin.isatty():
+            print(text)
+            return
+
+        page_size = max(5, self.term_length - 1)
+        idx = 0
+        fd = sys.stdin.fileno()
+        while idx < len(lines):
+            chunk = lines[idx : idx + page_size]
+            print("\n".join(chunk))
+            idx += len(chunk)
+            if idx >= len(lines):
+                break
+            sys.stdout.write(" --More-- ")
+            sys.stdout.flush()
+            old_attrs = termios.tcgetattr(fd)
+            try:
+                tty.setraw(fd)
+                ch = os.read(fd, 1)
+            finally:
+                termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)
+            sys.stdout.write("\r\x1b[2K")
+            sys.stdout.flush()
+            if ch in (b"q", b"Q", b"\x03"):
+                break
+            if ch in (b"\r", b"\n"):
+                # Advance 1 line on Enter
+                print(lines[idx])
+                idx += 1
+
+    def run_interruptible(self, cmd_list: list[str], label: str):
+        """Runs ping/traceroute/ssh/telnet with Ctrl+Shift+6 (0x1E) break & Ctrl+Shift+6 X suspend support."""
+        print(f"Type escape sequence to abort.")
+        proc = subprocess.Popen(
+            ["ip", "netns", "exec", self.node] + cmd_list,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        if not sys.stdin.isatty():
+            out, _ = proc.communicate()
+            print(out)
+            return
+
+        fd = sys.stdin.fileno()
+        old_attrs = termios.tcgetattr(fd)
+        try:
+            tty.setraw(fd)
+            while proc.poll() is None:
+                r, _, _ = select.select([fd, proc.stdout], [], [], 0.05)
+                if proc.stdout in r:
+                    line = proc.stdout.readline()
+                    if line:
+                        sys.stdout.write(line.replace("\n", "\r\n"))
+                        sys.stdout.flush()
+                if fd in r:
+                    ch = os.read(fd, 1)
+                    # Ctrl+Shift+6 (0x1E) or Ctrl+C (0x03)
+                    if ch == b"\x1e":
+                        r2, _, _ = select.select([fd], [], [], 0.35)
+                        if r2:
+                            nxt = os.read(fd, 1)
+                            if nxt.lower() == b"x":
+                                sid = len(self.suspended_sessions) + 1
+                                self.suspended_sessions.append({"id": sid, "target": label, "cmd": cmd_list})
+                                proc.terminate()
+                                sys.stdout.write(f"\r\n[Connection {sid} to {label} suspended]\r\n")
+                                sys.stdout.flush()
+                                return
+                        proc.terminate()
+                        sys.stdout.write("\r\n% Interrupt received\r\n")
+                        sys.stdout.flush()
+                        return
+                    if ch == b"\x03":
+                        proc.terminate()
+                        sys.stdout.write("\r\n% Interrupt received\r\n")
+                        sys.stdout.flush()
+                        return
+            # Flush remaining output
+            if proc.stdout:
+                rem = proc.stdout.read()
+                if rem:
+                    sys.stdout.write(rem.replace("\n", "\r\n"))
+                    sys.stdout.flush()
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)
 
     def prompt(self) -> str:
         h = self.state["hostname"]
@@ -385,15 +873,19 @@ class CiscoIOSShell:
         if st["line_con"]["login"]:
             out.append(f" {st['line_con']['login']}")
 
-        out.extend([
-            "line vty 0 4",
-            f" exec-timeout {st['line_vty']['exec_timeout']}",
-        ])
-        if st["line_vty"]["logging_sync"]:
-            out.append(" logging synchronous")
-        if st["line_vty"]["login"]:
-            out.append(f" {st['line_vty']['login']}")
-        out.append(f" transport input {st['line_vty']['transport_input']}")
+        for vty_label, vty_key in [("line vty 0 4", "line_vty"), ("line vty 5 15", "line_vty_5_15")]:
+            vcfg = st.get(vty_key, st["line_vty"])
+            out.extend([
+                vty_label,
+                f" exec-timeout {vcfg.get('exec_timeout', '10 0')}",
+            ])
+            if vcfg.get("logging_sync"):
+                out.append(" logging synchronous")
+            if vcfg.get("password"):
+                out.append(f" password {vcfg['password']}")
+            if vcfg.get("login"):
+                out.append(f" {vcfg['login']}")
+            out.append(f" transport input {vcfg.get('transport_input', 'ssh')}")
         out.append("!\nend")
         return "\n".join(out)
 
@@ -607,17 +1099,46 @@ class CiscoIOSShell:
                     print("% Invalid input detected at '^' marker.")
                 else:
                     self.mode = "config"
+            elif verb == "terminal":
+                if len(parts) >= 3 and parts[1].lower().startswith("len") and parts[2].isdigit():
+                    self.term_length = int(parts[2])
+                else:
+                    print("% Incomplete command.")
+            elif verb == "resume":
+                if not self.suspended_sessions:
+                    print("% No connections open")
+                else:
+                    sess = self.suspended_sessions.pop(0)
+                    print(f"[Resuming connection {sess['id']} to {sess['target']} ...]")
+                    self.run_interruptible(sess["cmd"], sess["target"])
             elif verb == "show":
-                out = self.handle_show(parts[1:])
-                print(self.apply_pipe(out, pipe_expr))
+                if len(parts) >= 2 and parts[1].lower().startswith("hist"):
+                    for h_cmd in self.editor.history:
+                        print(f"  {h_cmd}")
+                elif len(parts) >= 2 and parts[1].lower().startswith("sess"):
+                    if not self.suspended_sessions:
+                        print("% No connections open")
+                    else:
+                        print("Conn Host                Address             Byte  Idle Conn Name")
+                        for s in self.suspended_sessions:
+                            print(f"   {s['id']} {s['target']:<19} {s['target']:<19}    0     0 {s['target']}")
+                else:
+                    out = self.handle_show(parts[1:])
+                    self.print_paged(self.apply_pipe(out, pipe_expr))
             elif verb in ("ping", "traceroute"):
                 if len(parts) < 2:
                     print("% Incomplete command.")
                 else:
                     target = parts[1]
-                    tool = ["ping", "-c", "4", target] if verb == "ping" else ["traceroute", "-n", target]
-                    res = self.netns_exec(tool)
-                    print(res.stdout or res.stderr)
+                    tool = ["ping", "-c", "5", target] if verb == "ping" else ["traceroute", "-n", target]
+                    self.run_interruptible(tool, target)
+            elif verb in ("telnet", "ssh"):
+                if len(parts) < 2:
+                    print("% Incomplete command.")
+                else:
+                    target = parts[-1]
+                    tool = ["telnet"] + parts[1:] if verb == "telnet" else ["ssh", "-o", "StrictHostKeyChecking=no"] + parts[1:]
+                    self.run_interruptible(tool, target)
             elif verb in ("write", "copy"):
                 self._save_state()
                 self.startup_file.write_text(self.render_running_config())
@@ -694,6 +1215,8 @@ class CiscoIOSShell:
                 self.mode = "config-line"
             elif low.startswith("line vty"):
                 self.ctx_name = "vty"
+                nums = [int(x) for x in parts[2:] if x.isdigit()]
+                self.vty_range = (nums[0], nums[1]) if len(nums) >= 2 else ((nums[0], nums[0]) if nums else (0, 4))
                 self.mode = "config-line"
             elif low.startswith("spanning-tree mode "):
                 self.state["stp_mode"] = cmd.split()[-1]
@@ -730,41 +1253,52 @@ class CiscoIOSShell:
             return True
 
         if self.mode == "config-line":
-            target = self.state["line_con"] if self.ctx_name == "con" else self.state["line_vty"]
-            if low.startswith("password "):
-                target["password"] = cmd.split(" ", 1)[1]
-            elif low in ("login", "login local"):
-                target["login"] = low
-            elif low == "logging synchronous":
-                target["logging_sync"] = True
-            elif low.startswith("transport input "):
-                target["transport_input"] = cmd.split(" ", 2)[2]
-            elif low.startswith("exec-timeout "):
-                target["exec_timeout"] = cmd.split(" ", 1)[1]
+            if self.ctx_name == "con":
+                targets = [self.state["line_con"]]
+            else:
+                self.state.setdefault("line_vty_5_15", dict(self.state["line_vty"]))
+                lo_v, hi_v = getattr(self, "vty_range", (0, 4))
+                targets = []
+                if lo_v <= 4:
+                    targets.append(self.state["line_vty"])
+                if hi_v >= 5:
+                    targets.append(self.state["line_vty_5_15"])
+                if not targets:
+                    targets = [self.state["line_vty"]]
+            for target in targets:
+                if low.startswith("password "):
+                    target["password"] = cmd.split(" ", 1)[1]
+                elif low in ("login", "login local"):
+                    target["login"] = low
+                elif low == "logging synchronous":
+                    target["logging_sync"] = True
+                elif low.startswith("transport input "):
+                    target["transport_input"] = cmd.split(" ", 2)[2]
+                elif low.startswith("exec-timeout "):
+                    target["exec_timeout"] = cmd.split(" ", 1)[1]
             self._save_state()
             return True
 
         return True
 
     def repl(self):
-        setup_cisco_readline(lambda: IOS_TAB_TREE.get(self.mode, IOS_TAB_TREE["config"]))
         print(f"\nConnected to {self.state['hostname']} ({self.node}) — Cisco IOS-XE / FRRouting NetLab CLI")
-        print("Shortcuts: <Tab> command completion | '?' context help | Ctrl+Z return to privileged EXEC.\n")
+        print("Type '?' for context help, <Tab> for command completion, Ctrl+Z to return to privileged EXEC.\n")
         while True:
-            try:
-                line = input(f"{self.prompt()} ")
-                if not self.execute_line(line):
-                    break
-            except KeyboardInterrupt:
-                print()
+            ev, line = self.editor.readline_ios(self.prompt)
+            if ev == "EOF":
+                break
+            if ev == "CTRL_C":
+                continue
+            if ev == "CTRL_Z":
                 if self.mode.startswith("config"):
                     self.mode = "priv"
-            except EOFError:
-                print()
-                if self.mode.startswith("config"):
-                    self.mode = "priv"
-                else:
-                    break
+                continue
+            if ev == "BREAK":
+                print("% Interrupt received")
+                continue
+            if not self.execute_line(line):
+                break
 
 
 

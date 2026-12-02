@@ -21,6 +21,7 @@ export default function TerminalEmulator({ sessionId, node = "R1" }: TerminalPro
       cursorBlink: true,
       fontSize: 14,
       fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
+      scrollback: 3000,
       theme: {
         background: "#090d16",
         foreground: "#e2e8f0",
@@ -40,6 +41,58 @@ export default function TerminalEmulator({ sessionId, node = "R1" }: TerminalPro
     );
     ws.binaryType = "arraybuffer";
 
+    const sendRaw = (seq: string) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(seq);
+      }
+    };
+
+    term.attachCustomKeyEventHandler((ev: KeyboardEvent) => {
+      if (ev.type !== "keydown") return true;
+
+      // Ctrl+Shift+6 (Cisco IOS Break / Escape sequence: ASCII RS 0x1E)
+      if (ev.ctrlKey && ev.shiftKey && (ev.key === "^" || ev.key === "6" || ev.code === "Digit6")) {
+        ev.preventDefault();
+        sendRaw("\x1e");
+        return false;
+      }
+
+      if (ev.ctrlKey && !ev.altKey && !ev.metaKey) {
+        const k = ev.key.toLowerCase();
+        if (ev.shiftKey && (k === "c" || k === "v")) {
+          return true;
+        }
+        const ctrlMap: Record<string, string> = {
+          a: "\x01", // Beginning of line
+          b: "\x02", // Cursor left
+          c: "\x03", // Abort current command
+          d: "\x04", // Delete char under cursor
+          e: "\x05", // End of line
+          f: "\x06", // Cursor right
+          k: "\x0b", // Kill to end of line
+          n: "\x0e", // Next history command
+          p: "\x10", // Previous history command
+          u: "\x15", // Clear entire line
+          w: "\x17", // Delete previous word (prevents browser tab close)
+          y: "\x19", // Yank (paste) killed text
+          z: "\x1a", // Exit config mode immediately to priv EXEC
+        };
+        if (ctrlMap[k]) {
+          ev.preventDefault();
+          sendRaw(ctrlMap[k]);
+          return false;
+        }
+      }
+
+      if (ev.key === "Tab") {
+        ev.preventDefault();
+        sendRaw("\t");
+        return false;
+      }
+
+      return true;
+    });
+
     ws.onopen = () => {
       term.writeln(`\x1b[1;32m[CyberRange Academy]\x1b[0m Connected to ${node} console PTY.\r\n`);
       ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
@@ -58,9 +111,7 @@ export default function TerminalEmulator({ sessionId, node = "R1" }: TerminalPro
     };
 
     const disposable = term.onData((data) => {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(data);
-      }
+      sendRaw(data);
     });
 
     const handleResize = () => {
@@ -71,6 +122,7 @@ export default function TerminalEmulator({ sessionId, node = "R1" }: TerminalPro
     };
 
     window.addEventListener("resize", handleResize);
+    term.focus();
 
     return () => {
       window.removeEventListener("resize", handleResize);
@@ -81,8 +133,22 @@ export default function TerminalEmulator({ sessionId, node = "R1" }: TerminalPro
   }, [sessionId, node]);
 
   return (
-    <div className="w-full h-full bg-[#090d16] rounded-lg border border-slate-800 p-2 overflow-hidden">
-      <div ref={containerRef} className="w-full h-full" />
+    <div className="w-full h-full flex flex-col bg-[#090d16] rounded-lg border border-slate-800 overflow-hidden">
+      <div ref={containerRef} className="flex-1 w-full p-2 overflow-hidden" />
+      <div className="px-3 py-1 bg-slate-950 border-t border-slate-800/90 text-[11px] font-mono text-slate-400 flex flex-wrap items-center justify-between gap-2 select-none">
+        <span>
+          <strong className="text-emerald-400">Tab</strong> Complete ·{" "}
+          <strong className="text-emerald-400">?</strong> Help ·{" "}
+          <strong className="text-emerald-400">↑/↓</strong> History ·{" "}
+          <strong className="text-emerald-400">Ctrl+Z</strong> End ·{" "}
+          <strong className="text-emerald-400">Ctrl+C</strong> Abort
+        </span>
+        <span>
+          <strong className="text-amber-400">Ctrl+A/E</strong> Start/End ·{" "}
+          <strong className="text-amber-400">Ctrl+W/U/K/Y</strong> Edit ·{" "}
+          <strong className="text-amber-400">Ctrl+Shift+6</strong> Break
+        </span>
+      </div>
     </div>
   );
 }
