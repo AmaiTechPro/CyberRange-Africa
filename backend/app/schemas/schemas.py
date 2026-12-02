@@ -67,3 +67,8 @@ class LabSessionOut(BaseModel):
 
     class Config:
         from_attributes = True
+class UserUpdate(BaseModel):
+    full_name: Optional[str] = Field(None, min_length=2, max_length=150)
+    country: Optional[str] = Field(None, min_length=2, max_length=100)
+    current_password: Optional[str] = None
+    new_password: Optional[str] = Field(None, min_length=8)
