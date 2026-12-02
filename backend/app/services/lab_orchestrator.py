@@ -18,7 +18,6 @@ class LabOrchestrator:
 
     async def provision_session(self, session: LabSession, template: LabTemplate) -> LabSession:
         net_name = f"cr_net_{session.id.hex[:12]}"
-        # Create an isolated bridge network per student lab session
         network = await self.docker.networks.create({
             "Name": net_name,
             "Driver": "bridge",
@@ -31,7 +30,6 @@ class LabOrchestrator:
         session.network_id = network.id
 
         aux_ids = []
-        # Provision auxiliary targets (e.g., OWASP Juice Shop, DVWA, FRR Peer Router)
         for idx, target in enumerate(template.topology_spec.get("targets", [])):
             t_name = f"cr_target_{session.id.hex[:8]}_{idx}"
             t_config = {
@@ -50,10 +48,9 @@ class LabOrchestrator:
             await target_container.start()
             aux_ids.append({"id": target_container.id, "hostname": target.get("hostname", f"target-{idx}")})
 
-        # Provision primary interactive student workspace container
         primary_name = f"cr_lab_{session.id.hex[:12]}"
-        # Networking labs require NET_ADMIN inside their isolated namespace for OSPF/BGP/VLAN/ACL
-        cap_add = ["NET_ADMIN", "NET_RAW"] if template.category.value in ("networking", "cybersecurity") else []
+        is_networking = template.category.value == "networking"
+        cap_add = ["NET_ADMIN", "NET_RAW", "SYS_ADMIN"] if template.category.value in ("networking", "cybersecurity") else []
 
         host_config: Dict[str, Any] = {
             "NetworkMode": net_name,
@@ -66,15 +63,23 @@ class LabOrchestrator:
             "Runtime": settings.LAB_RUNTIME,
         }
 
+        # For networking labs, enable IP forwarding + start FRRouting daemons so vtysh Cisco-like CLI is live
+        startup_cmd = (
+            ["/bin/bash", "-c", "sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1; sed -i 's/=no/=yes/g' /etc/frr/daemons 2>/dev/null; service frr start >/dev/null 2>&1 || /usr/lib/frr/frrinit.sh start >/dev/null 2>&1; exec /bin/bash"]
+            if is_networking
+            else ["/bin/bash"]
+        )
+
         container_config = {
             "Image": template.docker_image,
-            "Hostname": "cyberrange-node",
+            "Hostname": "R1-EDGE" if is_networking else "cyberrange-node",
             "Tty": True,
             "OpenStdin": True,
-            "Cmd": ["/bin/bash"],
+            "Cmd": startup_cmd,
             "Env": [
                 f"SESSION_ID={session.id}",
                 f"LAB_SLUG={template.slug}",
+                f"LAB_CATEGORY={template.category.value}",
             ],
             "Labels": {
                 "cyberrange.session_id": str(session.id),
@@ -91,7 +96,6 @@ class LabOrchestrator:
         session.status = SessionStatus.RUNNING
         session.expires_at = datetime.utcnow() + timedelta(minutes=template.ttl_minutes)
 
-        # Register heartbeat key in Redis for inactivity auto-reaping
         await redis_client.setex(
             f"lab:heartbeat:{session.id}",
             settings.INACTIVITY_TIMEOUT_SECONDS,
@@ -123,7 +127,9 @@ class LabOrchestrator:
                 pass
 
         await redis_client.delete(f"lab:heartbeat:{session.id}")
-        session.status = SessionStatus.TERMINATED
+        # Preserve COMPLETED status when cleaning up containers after a passing lab!
+        if session.status != SessionStatus.COMPLETED:
+            session.status = SessionStatus.TERMINATED
         session.terminated_at = datetime.utcnow()
 
     @staticmethod

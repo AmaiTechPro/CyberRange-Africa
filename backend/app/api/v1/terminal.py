@@ -1,48 +1,62 @@
-# backend/app/api/v1/terminal.py
-from uuid import UUID
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, Depends
-from jose import jwt, JWTError
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-
+import asyncio
+import json
+import aiodocker
+from fastapi import WebSocket, WebSocketDisconnect
 from app.core.config import settings
-from app.db.session import get_db
-from app.models.domain import LabSession, SessionStatus
-from app.services.terminal_bridge import bridge_terminal_websocket
+from app.core.rate_limit import redis_client
 
-router = APIRouter(tags=["Terminal WebSocket"])
-
-@router.websocket("/ws/terminal/{session_id}")
-async def terminal_ws(
-    websocket: WebSocket,
-    session_id: UUID,
-    token: str = Query(...),
-    db: AsyncSession = Depends(get_db)
-):
+async def bridge_terminal_websocket(websocket: WebSocket, container_id: str, session_id: str):
+    docker = aiodocker.Docker(url=settings.DOCKER_HOST)
     try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        user_id = payload.get("sub")
-        if not user_id:
-            await websocket.close(code=4401)
-            return
-    except JWTError:
-        await websocket.close(code=4401)
-        return
-
-    res = await db.execute(
-        select(LabSession).where(
-            LabSession.id == session_id,
-            LabSession.user_id == user_id,
-            LabSession.status == SessionStatus.RUNNING
+        container = await docker.containers.get(container_id)
+        # If FRRouting vtysh is installed (Networking labs), launch directly into Cisco-style Router CLI!
+        shell_cmd = [
+            "/bin/bash",
+            "-c",
+            "if command -v vtysh >/dev/null 2>&1; then "
+            "echo -e '\\033[1;32mCisco IOS-Compatible FRRouting CLI Ready (type ? for help, exit for bash)\\033[0m'; "
+            "vtysh; exec /bin/bash; "
+            "else exec /bin/bash; fi"
+        ]
+        exec_instance = await container.exec(
+            cmd=shell_cmd,
+            stdin=True,
+            stdout=True,
+            stderr=True,
+            tty=True,
+            environment=["TERM=xterm-256color"]
         )
-    )
-    session = res.scalar_one_or_none()
-    if not session or not session.container_id:
-        await websocket.close(code=4404)
-        return
+        stream = exec_instance.start(detach=False)
+        await stream._init()
 
-    await websocket.accept()
-    try:
-        await bridge_terminal_websocket(websocket, session.container_id, str(session.id))
-    except WebSocketDisconnect:
-        pass
+        async def container_to_ws():
+            try:
+                while True:
+                    msg = await stream.read_out()
+                    if msg is None:
+                        break
+                    await websocket.send_bytes(msg.data)
+                    await redis_client.expire(f"lab:heartbeat:{session_id}", settings.INACTIVITY_TIMEOUT_SECONDS)
+            except Exception:
+                pass
+
+        async def ws_to_container():
+            try:
+                while True:
+                    message = await websocket.receive()
+                    if "bytes" in message and message["bytes"] is not None:
+                        await stream.write_in(message["bytes"])
+                    elif "text" in message and message["text"] is not None:
+                        text_data = message["text"]
+                        if text_data.startswith('{"type":"resize"'):
+                            payload = json.loads(text_data)
+                            await exec_instance.resize(h=payload["rows"], w=payload["cols"])
+                        else:
+                            await stream.write_in(text_data.encode("utf-8"))
+                    await redis_client.expire(f"lab:heartbeat:{session_id}", settings.INACTIVITY_TIMEOUT_SECONDS)
+            except WebSocketDisconnect:
+                pass
+
+        await asyncio.gather(container_to_ws(), ws_to_container())
+    finally:
+        await docker.close()
