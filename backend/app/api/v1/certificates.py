@@ -35,7 +35,7 @@ async def resolve_instructor_for_user(
                 StudentCourseEnrollment.course_slug == target_slug,
             )
         )
-    ).scalar_one_or_none()
+    ).scalars().first()
     if enr:
         inst = (await db.execute(select(User).where(User.id == enr.instructor_id))).scalar_one_or_none()
         if inst and inst.is_active:
@@ -108,7 +108,7 @@ async def issue_certificate_for_completion(
     elif course_slug:
         stmt = stmt.where(Certificate.course_slug == course_slug)
 
-    existing = (await db.execute(stmt)).scalar_one_or_none()
+    existing = (await db.execute(stmt)).scalars().first()
     if existing:
         if score > existing.score:
             existing.score = score
