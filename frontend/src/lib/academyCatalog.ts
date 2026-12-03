@@ -197,3 +197,22 @@ export const ACADEMY_EVOLUTION_MANDATE = {
   requiresDualImprovement: ["content_library", "academy_platform"] as const,
   policyDocPath: "docs/ACADEMY_EVOLUTION_REQUIREMENT.md",
 } as const;
+
+export const D1_S5_MASTERY_SPEC = {
+  sectionId: "D1-S5",
+  domain: "Network Fundamentals",
+  title: "IPv4 Mastery Studio",
+  xpReward: 300,
+  badgeReward: "IPv4 Architect I",
+  ccnaObjectives: ["1.6", "1.7", "1.8", "1.9"],
+  lessonsCount: 20,
+  knowledgeChecksCount: 160,
+  flashcardsCount: 60,
+  guidedLabsCount: 9,
+  troubleshootingLabsCount: 6,
+  subnettingChallengesCount: 100,
+  interviewQuestionsCount: 30,
+  cheatSheetsCount: 6,
+  sectionQuizCount: 60,
+  quizPassThresholdPercent: 80,
+} as const;

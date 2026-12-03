@@ -2,6 +2,7 @@
 
 import React from "react";
 import { AcademyRenderingEngine } from "./AcademyRenderingEngine";
+import { IPv4MasteryStudio } from "./IPv4MasteryStudio";
 import {
   EthernetFrameVisualizer,
   SwitchForwardingSimulator,
@@ -23,6 +24,13 @@ export const ACADEMY_COMPONENT_REGISTRY: Record<string, AcademyRegistryEntry> = 
     description: "Renders Concept, Exam Alert, Troubleshooting, Real World, Career, and Lab cards with Framer Motion and ReactFlow.",
     supportsSections: ["D1-S1", "D1-S2", "D1-S3", "D1-S4"],
     render: (props) => <AcademyRenderingEngine {...props} />,
+  },
+  IPv4MasteryStudio: {
+    id: "IPv4MasteryStudio",
+    category: "SIMULATOR",
+    description: "10 interactive IPv4, binary, CIDR, FLSM/VLSM, enterprise planning, packet analysis tools and 100 subnetting challenges.",
+    supportsSections: ["D1-S5"],
+    render: (props) => <IPv4MasteryStudio {...props} />,
   },
   LessonViewer: {
     id: "LessonViewer",

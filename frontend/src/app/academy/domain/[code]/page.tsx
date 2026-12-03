@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
+import { IPv4MasteryStudio } from "@/components/academy/IPv4MasteryStudio";
 import { AcademyRenderingEngine } from "@/components/academy/AcademyRenderingEngine";
 import {
   ArrowLeft, Award, BookOpen, CheckCircle2, Cpu, FileText,
@@ -409,6 +410,7 @@ export default function AcademyDomainStudioPage() {
                 {renderLessonVisualizersForSlug(activeLesson.slug, activeLesson.title)}
 
                 {/* Academy Rendering Engine (Concept, Exam Alert, Troubleshooting, Real World, Career & Lab Cards) */}
+                <IPv4MasteryStudio />
                 <AcademyRenderingEngine
                   lessonSlug={activeLesson.slug}
                   lessonTitle={activeLesson.title}
