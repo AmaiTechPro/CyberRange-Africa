@@ -16,7 +16,7 @@ export default function AcademyLeaderboardPage() {
       <div className="flex items-center gap-3">
         <Trophy className="w-7 h-7 text-amber-400" />
         <div>
-          <h1 className="text-2xl font-bold text-white">CyberRange Academy Global Leaderboard</h1>
+          <h1 className="text-2xl font-bold text-white">CyberRange Learning Center Global Leaderboard</h1>
           <p className="text-xs text-slate-400">Ranked by practical lab XP, module mastery, and verified credentials.</p>
         </div>
       </div>

@@ -34,7 +34,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex items-center justify-center px-4 bg-slate-950">
       <form onSubmit={handleLogin} className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 space-y-5">
-        <h1 className="text-2xl font-bold">Sign in to CyberRange Academy</h1>
+        <h1 className="text-2xl font-bold">Sign in to CyberRange Learning Center</h1>
         {error && <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/40 text-red-400 text-sm">{error}</div>}
         <div>
           <label className="block text-sm text-slate-400 mb-1">Email</label>

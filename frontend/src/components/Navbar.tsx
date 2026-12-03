@@ -58,7 +58,7 @@ export default function Navbar() {
         <div className="flex items-center gap-6">
           <Link href="/academy" className="flex items-center gap-2 font-bold text-slate-100">
             <AcademyLogo size={30} />
-            <span className="tracking-tight">CyberRange <span className="text-emerald-400">Academy</span></span>
+            <span className="tracking-tight">CyberRange <span className="text-emerald-400">Learning Center</span></span>
           </Link>
           <nav className="hidden md:flex items-center gap-2 text-xs">
             <Link

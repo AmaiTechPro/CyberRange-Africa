@@ -29,7 +29,7 @@ export default function PublicCertificateVerifyPage() {
       <div className="max-w-3xl mx-auto">
         <div className="flex items-center justify-between mb-8">
           <Link href="/" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-emerald-400">
-            <ArrowLeft className="w-4 h-4" /> CyberRange Academy
+            <ArrowLeft className="w-4 h-4" /> CyberRange Learning Center
           </Link>
           <span className="text-xs font-mono text-slate-500">OFFICIAL CREDENTIAL REGISTRY</span>
         </div>

@@ -34,7 +34,7 @@ export default function CCNAAcademyHubPage() {
   if (!data) {
     return (
       <main className="max-w-7xl mx-auto px-4 py-12 text-slate-400 text-sm">
-        Loading CyberRange Academy CCNA 200-301 Curriculum...
+        Loading CyberRange Learning Center CCNA 200-301 Curriculum...
       </main>
     );
   }

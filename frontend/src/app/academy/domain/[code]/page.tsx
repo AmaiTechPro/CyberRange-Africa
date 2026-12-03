@@ -215,7 +215,7 @@ export default function AcademyDomainStudioPage() {
   if (!bundle) {
     return (
       <main className="max-w-7xl mx-auto px-4 py-12 text-slate-400 text-sm">
-        Loading CyberRange Academy {domainCode} Curriculum &amp; Interactive Labs...
+        Loading CyberRange Learning Center {domainCode} Curriculum &amp; Interactive Labs...
       </main>
     );
   }

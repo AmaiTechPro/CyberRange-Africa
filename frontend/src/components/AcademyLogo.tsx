@@ -11,7 +11,7 @@ export function AcademyLogo({ size = 34 }: { size?: number }) {
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className="shrink-0"
-      aria-label="CyberRange Academy Emblem"
+      aria-label="CyberRange Learning Center Emblem"
     >
       <defs>
         <linearGradient id="craShieldGrad" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">

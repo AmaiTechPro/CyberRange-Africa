@@ -121,7 +121,7 @@ export const ACADEMY_COMPONENT_REGISTRY: Record<string, AcademyRegistryEntry> = 
   AcademyDashboard: {
     id: "AcademyDashboard",
     category: "DASHBOARD",
-    description: "Unified CyberRange Academy curriculum hub.",
+    description: "Unified CyberRange Learning Center curriculum hub.",
     supportsSections: ["D1-S1", "D1-S2", "D1-S3", "D1-S4"],
   },
   ReadinessDashboard: {

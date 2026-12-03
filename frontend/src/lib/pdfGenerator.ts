@@ -254,7 +254,7 @@ export function downloadTranscriptPDF(transcript: any) {
   doc.setTextColor(16, 185, 129);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(15);
-  doc.text((transcript.academy?.name || "CyberRange Academy").toUpperCase(), 38, 18);
+  doc.text((transcript.academy?.name || "CyberRange Learning Center").toUpperCase(), 38, 18);
 
   doc.setTextColor(248, 250, 252);
   doc.setFont("helvetica", "bold");
@@ -341,7 +341,7 @@ export function downloadTranscriptPDF(transcript: any) {
   doc.setTextColor(5, 150, 105);
   doc.setFontSize(8.5);
   doc.text(
-    `${transcript.academy?.issuer_role || "Founder & Director"}, ${transcript.academy?.name || "CyberRange Academy"}`,
+    `${transcript.academy?.issuer_role || "Founder & Director"}, ${transcript.academy?.name || "CyberRange Learning Center"}`,
     w - 16,
     signY + 10,
     { align: "right" }
@@ -350,8 +350,8 @@ export function downloadTranscriptPDF(transcript: any) {
   doc.setTextColor(100, 116, 139);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
-  doc.text("This official transcript is electronically verified by CyberRange Academy.", 16, signY + 5);
+  doc.text("This official transcript is electronically verified by CyberRange Learning Center.", 16, signY + 5);
 
   const safeStudent = (transcript.student?.full_name || "Student").replace(/\s+/g, "_");
-  doc.save(`CyberRange-Academy-Transcript-${safeStudent}.pdf`);
+  doc.save(`CyberRange-Learning-Center-Transcript-${safeStudent}.pdf`);
 }

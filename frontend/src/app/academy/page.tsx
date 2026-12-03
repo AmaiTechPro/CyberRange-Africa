@@ -28,7 +28,7 @@ export default function AcademyLearningPathChooserPage() {
       {/* Header */}
       <section className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 p-7 space-y-3">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-          <Sparkles className="w-3.5 h-3.5" /> CyberRange Academy · Hierarchical Curriculum Architecture
+          <Sparkles className="w-3.5 h-3.5" /> CyberRange Learning Center · Hierarchical Curriculum Architecture
         </div>
         <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
           Choose Learning Path

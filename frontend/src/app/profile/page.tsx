@@ -69,7 +69,7 @@ export default function ProfileSettingsPage() {
       <div>
         <h1 className="text-2xl font-bold text-slate-100">Profile, Credentials &amp; Academic Transcript</h1>
         <p className="text-sm text-slate-400 mt-1">
-          Manage your CyberRange Academy identity, download official PDF certificates, and export your verified transcript.
+          Manage your CyberRange Learning Center identity, download official PDF certificates, and export your verified transcript.
         </p>
       </div>
 

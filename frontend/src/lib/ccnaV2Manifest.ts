@@ -253,7 +253,7 @@ export const SECTION_REGISTRY: Record<string, SectionManifestEntry> = Object.fro
 );
 
 export const CCNA_V2_MASTER_MANIFEST = {
-  academy: "CyberRange Academy",
+  academy: "CyberRange Learning Center",
   certification: "CCNA 200-301",
   version: "ccna-v2" as AcademyVersionKey,
   totalDomains: 6,
