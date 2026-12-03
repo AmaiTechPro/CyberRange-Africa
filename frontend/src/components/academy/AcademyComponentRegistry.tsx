@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { AcademyRenderingEngine } from "./AcademyRenderingEngine";
 import {
   EthernetFrameVisualizer,
   SwitchForwardingSimulator,
@@ -16,6 +17,13 @@ export interface AcademyRegistryEntry {
 }
 
 export const ACADEMY_COMPONENT_REGISTRY: Record<string, AcademyRegistryEntry> = {
+  AcademyRenderingEngine: {
+    id: "AcademyRenderingEngine",
+    category: "CORE_VIEWER",
+    description: "Renders Concept, Exam Alert, Troubleshooting, Real World, Career, and Lab cards with Framer Motion and ReactFlow.",
+    supportsSections: ["D1-S1", "D1-S2", "D1-S3", "D1-S4"],
+    render: (props) => <AcademyRenderingEngine {...props} />,
+  },
   LessonViewer: {
     id: "LessonViewer",
     category: "CORE_VIEWER",

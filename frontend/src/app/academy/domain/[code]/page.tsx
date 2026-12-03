@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
+import { AcademyRenderingEngine } from "@/components/academy/AcademyRenderingEngine";
 import {
   ArrowLeft, Award, BookOpen, CheckCircle2, Cpu, FileText,
   HelpCircle, Layers, Search, ShieldAlert, Sparkles, Terminal, Wrench
@@ -407,40 +408,12 @@ export default function AcademyDomainStudioPage() {
                 {/* Contextual Interactive Simulator */}
                 {renderLessonVisualizersForSlug(activeLesson.slug, activeLesson.title)}
 
-                {/* Lesson Sections */}
-                {(activeLesson.sections || []).map((sec: any) => (
-                  <article key={sec.id} className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-base font-bold text-white">{sec.title}</h3>
-                      <span className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] font-mono text-cyan-400">
-                        {sec.section_type}
-                      </span>
-                    </div>
-                    <div className="text-xs sm:text-sm text-slate-300 whitespace-pre-line leading-relaxed">
-                      {sec.content_markdown}
-                    </div>
-                    {(sec.cli_examples_json || []).length > 0 && (
-                      <div className="space-y-2 pt-2">
-                        {sec.cli_examples_json.map((cli: any, idx: number) => (
-                          <div key={idx} className="rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-xs">
-                            <div className="text-emerald-400 font-bold mb-1">{cli.title || "Cisco IOS CLI"}</div>
-                            <pre className="text-slate-200 overflow-x-auto">{cli.commands || cli.output || JSON.stringify(cli, null, 2)}</pre>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {(sec.diagrams_json || []).length > 0 && (
-                      <div className="grid sm:grid-cols-2 gap-2 pt-2">
-                        {sec.diagrams_json.map((diag: any, idx: number) => (
-                          <div key={idx} className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 p-3 text-xs">
-                            <div className="font-bold text-cyan-300">{diag.title || diag.name || "Diagram"}</div>
-                            <p className="text-slate-400 mt-1">{diag.description || diag.packet_flow}</p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </article>
-                ))}
+                {/* Academy Rendering Engine (Concept, Exam Alert, Troubleshooting, Real World, Career & Lab Cards) */}
+                <AcademyRenderingEngine
+                  lessonSlug={activeLesson.slug}
+                  lessonTitle={activeLesson.title}
+                  sections={activeLesson.sections || []}
+                />
 
                 {/* Lesson Knowledge Checks with Boson Explanations */}
                 {(activeLesson.knowledge_checks || []).length > 0 && (
