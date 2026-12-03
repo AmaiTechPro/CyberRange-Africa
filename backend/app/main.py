@@ -103,6 +103,18 @@ async def lifespan(app: FastAPI):
     await seed_initial_labs()
     await seed_curriculum_labs()
     await seed_ccna_v1()
+    try:
+        from app.academy.seeds.seed_d1_s1 import seed_domain_1_section_1
+        from app.academy.seeds.seed_d1_s2 import seed_domain_1_section_2
+        from app.academy.seeds.seed_d1_s3 import seed_domain_1_section_3
+        from app.academy.seeds.seed_d1_s4 import seed_domain_1_section_4
+        async with AsyncSessionLocal() as academy_db:
+            await seed_domain_1_section_1(academy_db)
+            await seed_domain_1_section_2(academy_db)
+            await seed_domain_1_section_3(academy_db)
+            await seed_domain_1_section_4(academy_db)
+    except Exception as exc:
+        print(f"[Academy Startup Seed Warning] {exc}")
     reaper_task = asyncio.create_task(container_reaper_loop())
     yield
     reaper_task.cancel()

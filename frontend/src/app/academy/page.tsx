@@ -181,6 +181,26 @@ export default function CCNAAcademyHubPage() {
         </div>
       </section>
 
+      <section className="rounded-2xl border border-cyan-500/30 bg-gradient-to-r from-slate-900 via-cyan-950/20 to-slate-900 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-cyan-400">
+            <Sparkles className="w-3.5 h-3.5" /> New Domain Curriculum Engine · D1-S1 through D1-S4 Live
+          </div>
+          <h2 className="text-lg font-bold text-white">
+            Domain 1 Mastery Studio: Ethernet Fundamentals &amp; LAN Switching Basics (D1-S4)
+          </h2>
+          <p className="text-xs text-slate-300">
+            15 deep-dive Ethernet lessons, interactive Frame &amp; MAC Learning simulators, 75 Boson knowledge checks, 40 flashcards, 6 labs, and the 40-question Ethernet Explorer I exam.
+          </p>
+        </div>
+        <Link
+          href="/academy/domain/DOMAIN_1"
+          className="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-extrabold text-xs transition"
+        >
+          Launch Domain 1 Studio <ArrowRight className="w-4 h-4" />
+        </Link>
+      </section>
+
       {badges && badges.length > 0 && (
         <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
           <div className="text-xs font-bold uppercase text-slate-400 mb-2.5 flex items-center gap-1.5">
