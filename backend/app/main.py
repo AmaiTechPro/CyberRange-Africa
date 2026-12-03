@@ -5,7 +5,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.core.config import settings
 from app.db.session import AsyncSessionLocal, engine
@@ -100,6 +100,11 @@ async def seed_initial_labs():
 async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS instructor_status VARCHAR(32) NOT NULL DEFAULT 'none'"))
+        await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS instructor_bio TEXT"))
+        await conn.execute(text("ALTER TABLE lab_templates ADD COLUMN IF NOT EXISTS instructor_id UUID REFERENCES users(id)"))
+        await conn.execute(text("ALTER TABLE certificates ADD COLUMN IF NOT EXISTS instructor_name VARCHAR(150) NOT NULL DEFAULT 'Brian David Amai'"))
+        await conn.execute(text("ALTER TABLE certificates ADD COLUMN IF NOT EXISTS instructor_role VARCHAR(150) NOT NULL DEFAULT 'Lead Instructor'"))
     await seed_initial_labs()
     await seed_curriculum_labs()
     await seed_ccna_v1()

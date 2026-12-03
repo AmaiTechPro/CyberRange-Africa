@@ -10,6 +10,7 @@ class UserCreate(BaseModel):
     password: str = Field(..., min_length=8)
     country: str = "Global"
     role: UserRole = UserRole.STUDENT
+    instructor_bio: Optional[str] = None
 
 class UserOut(BaseModel):
     id: UUID
@@ -19,6 +20,8 @@ class UserOut(BaseModel):
     country: str
     xp_points: int
     is_active: bool
+    instructor_status: str = "none"
+    instructor_bio: Optional[str] = None
 
     class Config:
         from_attributes = True

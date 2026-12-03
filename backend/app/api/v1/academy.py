@@ -10,7 +10,7 @@ from app.db.session import get_db
 from app.models.domain import (
     User, UserRole, CourseModule, ModuleProgress, LabTemplate,
     LabSession, SessionStatus, Badge, UserBadge, DailyStreak,
-    LabAssignment, Certificate
+    LabAssignment, Certificate, CourseInstructorAssignment, StudentCourseEnrollment
 )
 
 router = APIRouter(prefix="/academy", tags=["ccna-academy"])
@@ -376,3 +376,109 @@ async def instructor_add_exam_question(payload: CustomExamQuestionPayload, db: A
     mod.quiz_questions_json = qs
     await db.commit()
     return {"status": "added"}
+
+
+class CourseInstructorSelectPayload(BaseModel):
+    instructor_id: uuid.UUID
+
+
+@router.get("/courses/{course_slug}/instructors")
+async def list_course_instructors(
+    course_slug: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    assigns = (
+        await db.execute(
+            select(CourseInstructorAssignment)
+            .where(CourseInstructorAssignment.course_slug == course_slug)
+            .order_by(CourseInstructorAssignment.is_default.desc(), CourseInstructorAssignment.created_at.asc())
+        )
+    ).scalars().all()
+
+    instructors = []
+    seen_ids = set()
+    for a in assigns:
+        inst = (await db.execute(select(User).where(User.id == a.instructor_id))).scalar_one_or_none()
+        if inst and inst.is_active and str(inst.id) not in seen_ids:
+            seen_ids.add(str(inst.id))
+            instructors.append({
+                "id": str(inst.id),
+                "full_name": inst.full_name,
+                "email": inst.email,
+                "bio": inst.instructor_bio or "CCNA & Enterprise Networking Lead Instructor",
+                "is_default": a.is_default,
+            })
+
+    # Always ensure Brian David Amai (or primary platform Admin) is available as default if none assigned
+    if not instructors:
+        lead = (
+            await db.execute(
+                select(User)
+                .where(User.role == UserRole.ADMIN, User.is_active.is_(True))
+                .order_by(User.created_at.asc())
+            )
+        ).scalars().first()
+        if lead:
+            instructors.append({
+                "id": str(lead.id),
+                "full_name": lead.full_name,
+                "email": lead.email,
+                "bio": lead.instructor_bio or "Lead Network Architect & Academic Director",
+                "is_default": True,
+            })
+
+    enr = (
+        await db.execute(
+            select(StudentCourseEnrollment).where(
+                StudentCourseEnrollment.user_id == user.id,
+                StudentCourseEnrollment.course_slug == course_slug,
+            )
+        )
+    ).scalar_one_or_none()
+
+    selected_id = str(enr.instructor_id) if enr else (instructors[0]["id"] if instructors else None)
+    return {
+        "course_slug": course_slug,
+        "selected_instructor_id": selected_id,
+        "instructors": instructors,
+    }
+
+
+@router.post("/courses/{course_slug}/enroll")
+async def select_course_instructor(
+    course_slug: str,
+    payload: CourseInstructorSelectPayload,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    inst = (await db.execute(select(User).where(User.id == payload.instructor_id))).scalar_one_or_none()
+    if not inst or not inst.is_active:
+        raise HTTPException(status_code=404, detail="Selected instructor not found")
+    is_valid_instructor = (
+        inst.role == UserRole.ADMIN
+        or (inst.role == UserRole.INSTRUCTOR and getattr(inst, "instructor_status", "none") == "approved")
+    )
+    if not is_valid_instructor:
+        raise HTTPException(status_code=400, detail="Selected user is not an approved instructor")
+
+    enr = (
+        await db.execute(
+            select(StudentCourseEnrollment).where(
+                StudentCourseEnrollment.user_id == user.id,
+                StudentCourseEnrollment.course_slug == course_slug,
+            )
+        )
+    ).scalar_one_or_none()
+    if enr:
+        enr.instructor_id = inst.id
+    else:
+        db.add(
+            StudentCourseEnrollment(
+                user_id=user.id,
+                course_slug=course_slug,
+                instructor_id=inst.id,
+            )
+        )
+    await db.commit()
+    return {"status": "enrolled", "course_slug": course_slug, "instructor_id": str(inst.id), "instructor_name": inst.full_name}

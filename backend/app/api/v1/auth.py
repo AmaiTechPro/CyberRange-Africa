@@ -18,22 +18,26 @@ async def register(user_in: UserCreate, request: Request, db: AsyncSession = Dep
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Email already registered")
 
-    # Prevent privilege escalation during public registration
-    assigned_role = user_in.role if user_in.role in (UserRole.STUDENT, UserRole.INSTRUCTOR) else UserRole.STUDENT
+    wants_instructor = user_in.role == UserRole.INSTRUCTOR
+    # Never grant immediate instructor privileges on public signup; require admin vetting
+    assigned_role = UserRole.STUDENT
+    instructor_status = "pending" if wants_instructor else "none"
 
     user = User(
         email=user_in.email,
         full_name=user_in.full_name,
         hashed_password=get_password_hash(user_in.password),
         role=assigned_role,
-        country=user_in.country
+        country=user_in.country,
+        instructor_status=instructor_status,
+        instructor_bio=(user_in.instructor_bio or "").strip() or None,
     )
     db.add(user)
     await db.flush()
 
     db.add(AuditLog(
         user_id=user.id,
-        action="USER_REGISTERED",
+        action="INSTRUCTOR_APPLICATION_SUBMITTED" if wants_instructor else "USER_REGISTERED",
         resource=f"user:{user.email}",
         ip_address=request.client.host if request.client else None
     ))

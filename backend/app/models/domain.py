@@ -39,6 +39,8 @@ class User(Base):
     role = Column(Enum(UserRole), default=UserRole.STUDENT, nullable=False)
     country = Column(String(100), default="Global")
     is_active = Column(Boolean, default=True, nullable=False)
+    instructor_status = Column(String(32), default="none", nullable=False)
+    instructor_bio = Column(Text, nullable=True)
     xp_points = Column(Integer, default=0, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
@@ -68,6 +70,7 @@ class LabTemplate(Base):
     memory_limit = Column(String(20), default="512m")
     network_isolated = Column(Boolean, default=True, nullable=False)
     created_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    instructor_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     is_published = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
@@ -142,8 +145,10 @@ class Certificate(Base):
     category = Column(String(64), default="networking", nullable=False)
     score = Column(Integer, default=100, nullable=False)
     max_points = Column(Integer, default=100, nullable=False)
-    issuer_name = Column(String(150), default="Brian David Amai", nullable=False)
-    issuer_role = Column(String(150), default="Founder & Director", nullable=False)
+    instructor_name = Column(String(150), default="Brian David Amai", nullable=False)
+    instructor_role = Column(String(150), default="Lead Instructor", nullable=False)
+    issuer_name = Column(String(150), default="Office of the Academic Director", nullable=False)
+    issuer_role = Column(String(150), default="CyberRange Learning Center", nullable=False)
     academy_name = Column(String(150), default="CyberRange Learning Center", nullable=False)
     issued_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
@@ -202,3 +207,26 @@ class LabAssignment(Base):
     lab_title = Column(String(200), nullable=False)
     due_note = Column(String(120), default="Required CCNA Practical", nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class CourseInstructorAssignment(Base):
+    __tablename__ = "course_instructor_assignments"
+    __table_args__ = (UniqueConstraint("course_slug", "instructor_id", name="uq_course_instructor"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    course_slug = Column(String(120), nullable=False, index=True)
+    course_title = Column(String(200), nullable=False)
+    instructor_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+    is_default = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class StudentCourseEnrollment(Base):
+    __tablename__ = "student_course_enrollments"
+    __table_args__ = (UniqueConstraint("user_id", "course_slug", name="uq_student_course_enrollment"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+    course_slug = Column(String(120), nullable=False, index=True)
+    instructor_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+    enrolled_at = Column(DateTime, default=datetime.utcnow, nullable=False)

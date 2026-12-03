@@ -9,9 +9,60 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.security import get_current_user
 from app.db.session import get_db
-from app.models.domain import Certificate, LabSession, LabTemplate, SessionStatus, User
+from app.models.domain import (
+    Certificate, LabSession, LabTemplate, SessionStatus, User,
+    StudentCourseEnrollment, CourseInstructorAssignment
+)
 
 router = APIRouter(prefix="/certificates", tags=["Certificates & Credentials"])
+
+DEFAULT_LEAD_INSTRUCTOR_NAME = "Brian David Amai"
+DEFAULT_LEAD_INSTRUCTOR_ROLE = "Lead Instructor"
+
+
+async def resolve_instructor_for_user(
+    db: AsyncSession,
+    user_id: UUID,
+    course_slug: Optional[str] = None,
+    lab_template_id: Optional[UUID] = None,
+) -> tuple[str, str]:
+    # 1. Check student's chosen course enrollment instructor
+    target_slug = course_slug or "ccna-v2"
+    enr = (
+        await db.execute(
+            select(StudentCourseEnrollment).where(
+                StudentCourseEnrollment.user_id == user_id,
+                StudentCourseEnrollment.course_slug == target_slug,
+            )
+        )
+    ).scalar_one_or_none()
+    if enr:
+        inst = (await db.execute(select(User).where(User.id == enr.instructor_id))).scalar_one_or_none()
+        if inst and inst.is_active:
+            return inst.full_name, DEFAULT_LEAD_INSTRUCTOR_ROLE
+
+    # 2. Check lab template's assigned instructor
+    if lab_template_id:
+        tmpl = (await db.execute(select(LabTemplate).where(LabTemplate.id == lab_template_id))).scalar_one_or_none()
+        if tmpl and getattr(tmpl, "instructor_id", None):
+            inst = (await db.execute(select(User).where(User.id == tmpl.instructor_id))).scalar_one_or_none()
+            if inst and inst.is_active:
+                return inst.full_name, DEFAULT_LEAD_INSTRUCTOR_ROLE
+
+    # 3. Check default assigned instructor for the course
+    assign = (
+        await db.execute(
+            select(CourseInstructorAssignment)
+            .where(CourseInstructorAssignment.course_slug == target_slug)
+            .order_by(CourseInstructorAssignment.is_default.desc(), CourseInstructorAssignment.created_at.asc())
+        )
+    ).scalars().first()
+    if assign:
+        inst = (await db.execute(select(User).where(User.id == assign.instructor_id))).scalar_one_or_none()
+        if inst and inst.is_active:
+            return inst.full_name, DEFAULT_LEAD_INSTRUCTOR_ROLE
+
+    return DEFAULT_LEAD_INSTRUCTOR_NAME, DEFAULT_LEAD_INSTRUCTOR_ROLE
 
 
 def serialize_certificate(cert: Certificate) -> dict:
@@ -26,6 +77,8 @@ def serialize_certificate(cert: Certificate) -> dict:
         "category": cert.category,
         "score": cert.score,
         "max_points": cert.max_points,
+        "instructor_name": getattr(cert, "instructor_name", None) or DEFAULT_LEAD_INSTRUCTOR_NAME,
+        "instructor_role": getattr(cert, "instructor_role", None) or DEFAULT_LEAD_INSTRUCTOR_ROLE,
         "issuer_name": cert.issuer_name,
         "issuer_role": cert.issuer_role,
         "academy_name": cert.academy_name,
@@ -44,7 +97,7 @@ async def issue_certificate_for_completion(
     lab_template_id: Optional[UUID] = None,
     course_slug: Optional[str] = None,
 ) -> Certificate:
-    """Idempotently issue a verifiable certificate for a lab now or a course/track later."""
+    """Idempotently issue a verifiable certificate with Option B dual sign-off."""
     stmt = select(Certificate).where(
         Certificate.user_id == user.id,
         Certificate.credential_type == credential_type,
@@ -62,6 +115,9 @@ async def issue_certificate_for_completion(
         existing.recipient_name = user.full_name
         return existing
 
+    inst_name, inst_role = await resolve_instructor_for_user(
+        db, user.id, course_slug=course_slug, lab_template_id=lab_template_id
+    )
     year = datetime.utcnow().year
     cert_num = f"CRA-{year}-{secrets.token_hex(4).upper()}"
     cert = Certificate(
@@ -75,6 +131,8 @@ async def issue_certificate_for_completion(
         category=category,
         score=score,
         max_points=max_points,
+        instructor_name=inst_name,
+        instructor_role=inst_role,
         issuer_name=settings.ACADEMY_ISSUER_NAME,
         issuer_role=settings.ACADEMY_ISSUER_ROLE,
         academy_name=settings.ACADEMY_NAME,

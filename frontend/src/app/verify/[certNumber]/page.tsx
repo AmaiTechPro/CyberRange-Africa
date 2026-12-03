@@ -84,10 +84,17 @@ export default function PublicCertificateVerifyPage() {
 
                 <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4">
                   <div className="text-xs text-slate-400 flex items-center gap-1.5 mb-1">
-                    <UserCheck className="w-3.5 h-3.5 text-emerald-400" /> Authorized Issuer
+                    <UserCheck className="w-3.5 h-3.5 text-emerald-400" /> Dual Institutional Sign-Off
                   </div>
-                  <div className="font-bold text-sm text-white">{cert.issuer_name}</div>
-                  <div className="text-xs text-emerald-400">{cert.issuer_role}</div>
+                  <div className="font-bold text-sm text-white">
+                    {cert.instructor_name || "Brian David Amai"}
+                  </div>
+                  <div className="text-xs text-emerald-400 mb-1.5">
+                    {cert.instructor_role || "Lead Instructor"}
+                  </div>
+                  <div className="text-[11px] text-slate-300 border-t border-slate-800 pt-1">
+                    {cert.issuer_name || "Office of the Academic Director"}
+                  </div>
                 </div>
 
                 <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4">

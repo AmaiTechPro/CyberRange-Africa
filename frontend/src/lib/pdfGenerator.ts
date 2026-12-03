@@ -219,18 +219,42 @@ export function downloadCertificatePDF(cert: CertificateData, verifyUrl: string)
   doc.setFontSize(6.5);
   doc.text("OFFICIAL SEAL", w / 2, 169.2, { align: "center" });
 
+  // Bottom-Left: Lead Instructor Sign-Off
+  const leftMargin = 26;
+  const instructorName = cert.instructor_name || "Brian David Amai";
+  const instructorRole = cert.instructor_role || "Lead Instructor";
+
+  doc.setDrawColor(16, 185, 129);
+  doc.setLineWidth(0.45);
+  doc.line(leftMargin, 163.5, leftMargin + 58, 163.5);
+  doc.setTextColor(148, 163, 184);
+  doc.setFont("times", "italic");
+  doc.setFontSize(10);
+  doc.text(instructorName, leftMargin, 161.5, { align: "left" });
+
+  doc.setTextColor(248, 250, 252);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.text(instructorName, leftMargin, 169.5, { align: "left" });
+
+  doc.setTextColor(16, 185, 129);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.text(instructorRole, leftMargin, 175, { align: "left" });
+
+  // Bottom-Right: Office of the Academic Director Sign-Off (Option B)
   const rightMargin = w - 26;
   drawDirectorSignature(doc, rightMargin, 161);
 
   doc.setTextColor(248, 250, 252);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
-  doc.text(cert.issuer_name, rightMargin, 169.5, { align: "right" });
+  doc.text(cert.issuer_name || "Office of the Academic Director", rightMargin, 169.5, { align: "right" });
 
   doc.setTextColor(16, 185, 129);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
-  doc.text(`${cert.issuer_role}, ${cert.academy_name}`, rightMargin, 175, { align: "right" });
+  doc.text(cert.academy_name || "CyberRange Learning Center", rightMargin, 175, { align: "right" });
 
   const safeName = cert.recipient_name.replace(/\s+/g, "_");
   doc.save(`${cert.certificate_number}-${safeName}.pdf`);
