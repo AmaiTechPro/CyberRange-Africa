@@ -153,12 +153,12 @@ const RAW_SECTION_SPECS: SectionSeedTuple[] = [
   ["D1-S4", "Ethernet Fundamentals", "D1", "Intermediate", ["D1-S3"], ["1.3", "1.4"], "5-6 Hours", 225, "Ethernet Explorer I", ["EthernetFrameVisualizer", "MacLearningSimulator"], "IMPLEMENTED"],
   ["D1-S5", "IPv4 Mastery Studio", "D1", "Beginner to Advanced", ["D1-S4"], ["1.6", "1.7", "1.8", "1.9"], "8-10 Hours", 300, "IPv4 Architect I", ["IPv4MasteryStudio"], "IMPLEMENTED"],
   ["D1-S6", "IPv6 Mastery Studio", "D1", "Intermediate", ["D1-S5"], ["1.8", "1.9", "1.10"], "8-10 Hours", 275, "IPv6 Architect I", ["IPv6AddressExplorer", "IPv6CompressionTrainer", "IPv6ExpansionTrainer", "EUI64Generator", "NeighborDiscoveryVisualizer", "SLAACSimulator", "IPv6PacketAnalyzer", "DualStackExplorer", "IPv6RouteVisualizer"], "IMPLEMENTED"],
-  ["D1-S7", "ARP and ICMP", "D1", "Beginner", ["D1-S5"], ["1.4", "1.6"], "3-4 Hours", 150, "Neighbor Discovery Specialist", [], "MANIFEST_READY"],
-  ["D1-S8", "TCP and UDP", "D1", "Intermediate", ["D1-S3", "D1-S5"], ["1.5"], "4-5 Hours", 200, "Transport Layer Analyst", [], "MANIFEST_READY"],
-  ["D1-S9", "Common Network Protocols", "D1", "Beginner", ["D1-S8"], ["1.5", "4.0"], "3-4 Hours", 150, "Core Protocol Operator", [], "MANIFEST_READY"],
-  ["D1-S10", "Wireless Fundamentals", "D1", "Intermediate", ["D1-S2"], ["1.11"], "4-5 Hours", 175, "RF & WLAN Fundamentals", [], "MANIFEST_READY"],
-  ["D1-S11", "Virtualization and Cloud Foundations", "D1", "Intermediate", ["D1-S2"], ["1.12"], "3-4 Hours", 175, "Cloud & Virtualization Foundations", [], "MANIFEST_READY"],
-  ["D1-S12", "Network Security Foundations", "D1", "Intermediate", ["D1-S5"], ["5.1"], "4-5 Hours", 200, "Security Foundations I", [], "MANIFEST_READY"],
+  ["D1-S7", "ARP and ICMP", "D1", "Beginner", ["D1-S5"], ["1.4", "1.6"], "3-4 Hours", 150, "Neighbor Discovery Specialist", [], "IMPLEMENTED"],
+  ["D1-S8", "TCP and UDP", "D1", "Intermediate", ["D1-S3", "D1-S5"], ["1.5"], "4-5 Hours", 200, "Transport Layer Analyst", [], "IMPLEMENTED"],
+  ["D1-S9", "Common Network Protocols", "D1", "Beginner", ["D1-S8"], ["1.5", "4.0"], "3-4 Hours", 150, "Core Protocol Operator", [], "IMPLEMENTED"],
+  ["D1-S10", "Wireless Fundamentals", "D1", "Intermediate", ["D1-S2"], ["1.11"], "4-5 Hours", 175, "RF & WLAN Fundamentals", [], "IMPLEMENTED"],
+  ["D1-S11", "Virtualization and Cloud Foundations", "D1", "Intermediate", ["D1-S2"], ["1.12"], "3-4 Hours", 175, "Cloud & Virtualization Foundations", [], "IMPLEMENTED"],
+  ["D1-S12", "Network Security Foundations", "D1", "Intermediate", ["D1-S5"], ["5.1"], "4-5 Hours", 200, "Security Foundations I", [], "IMPLEMENTED"],
 
   // DOMAIN 2: NETWORK ACCESS (10 Sections)
   ["D2-S1", "Switching Fundamentals", "D2", "Beginner", ["D1-S4"], ["1.13", "2.1"], "4-5 Hours", 200, "Campus Switch Operator", [], "MANIFEST_READY"],
