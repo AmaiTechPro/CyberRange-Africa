@@ -27,7 +27,7 @@ export const ACADEMY_COMPONENT_REGISTRY: Record<string, AcademyRegistryEntry> = 
   },
   IPv4MasteryStudio: {
     id: "IPv4MasteryStudio",
-    category: "SIMULATOR",
+    category: "VISUALIZER",
     description: "10 interactive IPv4, binary, CIDR, FLSM/VLSM, enterprise planning, packet analysis tools and 100 subnetting challenges.",
     supportsSections: ["D1-S5"],
     render: (props) => <IPv4MasteryStudio {...props} />,
