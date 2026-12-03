@@ -10,8 +10,9 @@ import { DOMAIN_REGISTRY, SECTION_REGISTRY } from "@/lib/ccnaV2Manifest";
 function AdminDashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const activeTab = (searchParams?.get("tab") || "overview") as "overview" | "faculty" | "catalog" | "audit";
+  const activeTab = (searchParams?.get("tab") || "overview") as "overview" | "faculty" | "catalog" | "revenue" | "audit";
   const [data, setData] = useState<any>(null);
+  const [revData, setRevData] = useState<any>(null);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [terminatingId, setTerminatingId] = useState<string | null>(null);
   const [syncInput, setSyncInput] = useState("");
@@ -20,7 +21,10 @@ function AdminDashboardContent() {
   const loadData = () =>
     api
       .get("/admin/overview")
-      .then((res) => setData(res.data))
+      .then((res) => {
+        setData(res.data);
+        api.get("/admin/revenue").then((r) => setRevData(r.data)).catch(() => {});
+      })
       .catch((err) => {
         if (err?.response?.status === 403) {
           router.push("/dashboard/student");
@@ -79,6 +83,88 @@ function AdminDashboardContent() {
       });
     } finally {
       setTerminatingId(null);
+    }
+  };
+
+  const [manualTx, setManualTx] = useState({
+    user_email: "",
+    product_code: "cert_unlock",
+    currency: "KES",
+    amount_major: "450",
+    reference: "",
+    certificate_id: "",
+    track_slug: "",
+    status: "success",
+  });
+  const [entitlementEdit, setEntitlementEdit] = useState<Record<string, { plan_tier: string; extend_days: number; bonus_compute_minutes: number }>>({});
+
+  const createManualTx = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBanner(null);
+    try {
+      await api.post("/admin/transactions", {
+        ...manualTx,
+        amount_major: parseFloat(manualTx.amount_major) || 0,
+        certificate_id: manualTx.certificate_id.trim() || null,
+        track_slug: manualTx.track_slug.trim() || null,
+      });
+      setManualTx({ ...manualTx, user_email: "", reference: "", certificate_id: "" });
+      setBanner({ type: "ok", text: "Manual payment recorded and learner entitlement activated." });
+      loadData();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Failed to record transaction." });
+    }
+  };
+
+  const updateTxStatus = async (txId: string, status: string) => {
+    setBanner(null);
+    try {
+      await api.patch(`/admin/transactions/${txId}`, { status });
+      setBanner({ type: "ok", text: `Transaction marked ${status.toUpperCase()} and entitlement synced.` });
+      loadData();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Transaction update failed." });
+    }
+  };
+
+  const deleteTx = async (txId: string) => {
+    setBanner(null);
+    try {
+      await api.delete(`/admin/transactions/${txId}`);
+      setBanner({ type: "ok", text: "Transaction record deleted." });
+      loadData();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Failed to delete transaction." });
+    }
+  };
+
+  const toggleCertUnlock = async (certId: string, nextUnlocked: boolean) => {
+    setBanner(null);
+    try {
+      await api.patch(`/admin/certificates/${certId}/unlock`, { is_unlocked: nextUnlocked });
+      setBanner({
+        type: "ok",
+        text: nextUnlocked ? "Certificate unlocked for PDF & public verification." : "Certificate locked.",
+      });
+      loadData();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Certificate override failed." });
+    }
+  };
+
+  const saveStudentEntitlement = async (stu: any) => {
+    setBanner(null);
+    const edit = entitlementEdit[stu.id] || {
+      plan_tier: stu.raw_plan_tier || "explorer",
+      extend_days: 0,
+      bonus_compute_minutes: stu.bonus_compute_minutes || 0,
+    };
+    try {
+      await api.patch(`/admin/users/${stu.id}/entitlement`, edit);
+      setBanner({ type: "ok", text: `Updated ${stu.full_name} to ${edit.plan_tier.toUpperCase()}.` });
+      loadData();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Failed to update entitlement." });
     }
   };
 
@@ -624,6 +710,383 @@ function AdminDashboardContent() {
         </div>
       </div>
 
+      </>
+      )}
+
+            {activeTab === "revenue" && (
+      <>
+      {/* Monthly Azure Break-Even & Revenue KPIs */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
+          <div className="text-xs text-slate-400">This Month Gross Revenue</div>
+          <div className="text-2xl font-bold text-emerald-400 mt-1">
+            KES {(revData?.metrics?.monthly_gross_kes ?? 0).toLocaleString()}
+          </div>
+          <div className="text-xs text-slate-400 mt-1">
+            ~${(revData?.metrics?.monthly_gross_usd ?? 0).toFixed(2)} USD
+          </div>
+        </div>
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
+          <div className="text-xs text-slate-400">Azure Production Break-Even</div>
+          <div className="text-2xl font-bold text-amber-400 mt-1">
+            {revData?.metrics?.break_even_pct ?? 0}%
+          </div>
+          <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden mt-2">
+            <div
+              className="h-full bg-emerald-500 transition-all"
+              style={{ width: `${revData?.metrics?.break_even_pct ?? 0}%` }}
+            />
+          </div>
+          <div className="text-[11px] text-slate-400 mt-1">
+            Target: KES 21,320 ($164/mo)
+          </div>
+        </div>
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
+          <div className="text-xs text-slate-400">All-Time Gross Collected</div>
+          <div className="text-2xl font-bold text-white mt-1">
+            KES {(revData?.metrics?.all_time_gross_kes ?? 0).toLocaleString()}
+          </div>
+          <div className="text-xs text-slate-400 mt-1">
+            ~${(revData?.metrics?.all_time_gross_usd ?? 0).toFixed(2)} USD
+          </div>
+        </div>
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
+          <div className="text-xs text-slate-400">Instructor Revenue Share</div>
+          <div className="text-2xl font-bold text-cyan-400 mt-1">
+            {revData?.metrics?.instructor_share_rate_pct ?? 25}%
+          </div>
+          <div className="text-xs text-slate-400 mt-1">
+            Credited to assigned track/lab faculty
+          </div>
+        </div>
+      </div>
+
+      {/* Instructor Payout Attribution Ledger */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+        <h2 className="text-lg font-bold mb-1">Instructor Revenue Share &amp; Payout Ledger</h2>
+        <p className="text-xs text-slate-400 mb-4">
+          25% revenue attribution for certificates and track passes earned under approved Lead Instructors.
+        </p>
+        {(revData?.instructor_payouts || []).length === 0 ? (
+          <div className="text-xs text-slate-500">No instructor-attributed transactions recorded yet.</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="text-xs uppercase text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th className="py-2">Instructor</th>
+                  <th>Paid Conversions</th>
+                  <th>Gross Attributed (KES)</th>
+                  <th>25% Payout Due (KES / USD)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(revData?.instructor_payouts || []).map((ip: any) => (
+                  <tr key={ip.instructor_id} className="border-b border-slate-800/50">
+                    <td className="py-2.5">
+                      <div className="font-semibold text-white">{ip.instructor_name}</div>
+                      <div className="text-xs text-slate-400">{ip.instructor_email}</div>
+                    </td>
+                    <td>{ip.transactions_count}</td>
+                    <td>KES {Number(ip.gross_kes).toLocaleString()}</td>
+                    <td className="font-bold text-emerald-400">
+                      KES {Number(ip.payout_share_kes).toLocaleString()} (${ip.payout_share_usd})
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Record Manual / Offline Payment (Create) */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+        <h2 className="text-lg font-bold mb-1">Record Manual / Offline Payment &amp; Auto-Fulfill</h2>
+        <p className="text-xs text-slate-400 mb-4">
+          Use when a student pays via direct M-Pesa Till/Paybill, institutional invoice, or if a webhook needs manual entry.
+        </p>
+        <form onSubmit={createManualTx} className="grid grid-cols-1 md:grid-cols-6 gap-3 text-xs">
+          <input
+            type="email"
+            required
+            placeholder="Student email"
+            value={manualTx.user_email}
+            onChange={(e) => setManualTx({ ...manualTx, user_email: e.target.value })}
+            className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"
+          />
+          <select
+            value={manualTx.product_code}
+            onChange={(e) => setManualTx({ ...manualTx, product_code: e.target.value })}
+            className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"
+          >
+            <option value="cert_unlock">Single Certificate Unlock</option>
+            <option value="track_pass">Academic Track Pass (60d)</option>
+            <option value="pro_monthly">CyberRange Pro (Monthly)</option>
+            <option value="pro_quarterly">CyberRange Pro (3-Month)</option>
+            <option value="cohort_seat">Cohort Seat</option>
+          </select>
+          <select
+            value={manualTx.currency}
+            onChange={(e) => setManualTx({ ...manualTx, currency: e.target.value })}
+            className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"
+          >
+            <option value="KES">KES</option>
+            <option value="USD">USD</option>
+          </select>
+          <input
+            type="number"
+            step="0.01"
+            required
+            placeholder="Amount (e.g. 450)"
+            value={manualTx.amount_major}
+            onChange={(e) => setManualTx({ ...manualTx, amount_major: e.target.value })}
+            className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"
+          />
+          <input
+            type="text"
+            placeholder="M-Pesa / Receipt Ref (optional)"
+            value={manualTx.reference}
+            onChange={(e) => setManualTx({ ...manualTx, reference: e.target.value })}
+            className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"
+          />
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold"
+          >
+            + Record &amp; Unlock
+          </button>
+        </form>
+      </div>
+
+      {/* Payment Transactions Ledger (Read / Reconcile / Refund / Delete) */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+        <h2 className="text-lg font-bold mb-4">Paystack &amp; Manual Payment Transactions (Full CRUD)</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="uppercase text-slate-400 border-b border-slate-800">
+              <tr>
+                <th className="py-2">Reference</th>
+                <th>Learner</th>
+                <th>Product</th>
+                <th>Amount</th>
+                <th>Instructor</th>
+                <th>Status</th>
+                <th>Reconcile / CRUD Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(revData?.transactions || []).map((tx: any) => (
+                <tr key={tx.id} className="border-b border-slate-800/50">
+                  <td className="py-2.5 font-mono text-slate-300">{tx.reference}</td>
+                  <td>
+                    <div className="font-semibold text-white">{tx.user_name}</div>
+                    <div className="text-slate-400">{tx.user_email}</div>
+                  </td>
+                  <td>{tx.product_name}</td>
+                  <td className="font-bold text-white">
+                    {tx.currency} {Number(tx.amount_major).toLocaleString()}
+                  </td>
+                  <td className="text-slate-300">{tx.instructor_name}</td>
+                  <td>
+                    <span
+                      className={`px-2 py-0.5 rounded font-bold uppercase ${
+                        tx.status === "success"
+                          ? "bg-emerald-500/15 text-emerald-400"
+                          : tx.status === "pending"
+                          ? "bg-amber-500/15 text-amber-400"
+                          : "bg-rose-500/15 text-rose-400"
+                      }`}
+                    >
+                      {tx.status}
+                    </span>
+                  </td>
+                  <td className="flex flex-wrap items-center gap-1.5 py-2">
+                    {tx.status !== "success" && (
+                      <button
+                        onClick={() => updateTxStatus(tx.id, "success")}
+                        className="px-2 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold"
+                      >
+                        Confirm &amp; Fulfill
+                      </button>
+                    )}
+                    {tx.status === "success" && (
+                      <button
+                        onClick={() => updateTxStatus(tx.id, "refunded")}
+                        className="px-2 py-1 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 font-semibold"
+                      >
+                        Refund &amp; Revoke
+                      </button>
+                    )}
+                    <button
+                      onClick={() => deleteTx(tx.id)}
+                      className="px-2 py-1 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 font-semibold"
+                    >
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Certificate Lock / Unlock Override Registry */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+        <h2 className="text-lg font-bold mb-1">Certificate Lock / Unlock Override Registry</h2>
+        <p className="text-xs text-slate-400 mb-4">
+          Directly unlock or lock any issued certificate if a student payment succeeded or requires manual support intervention.
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="uppercase text-slate-400 border-b border-slate-800">
+              <tr>
+                <th className="py-2">Cert ID</th>
+                <th>Learner</th>
+                <th>Credential Title</th>
+                <th>Score</th>
+                <th>PDF / Verify Status</th>
+                <th>Override Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(revData?.certificates || []).map((c: any) => (
+                <tr key={c.id} className="border-b border-slate-800/50">
+                  <td className="py-2.5 font-mono text-emerald-300">{c.certificate_number}</td>
+                  <td>
+                    <div className="font-semibold text-white">{c.recipient_name}</div>
+                    <div className="text-slate-400">{c.user_email}</div>
+                  </td>
+                  <td className="text-white">{c.credential_title}</td>
+                  <td>
+                    {c.score}/{c.max_points}
+                  </td>
+                  <td>
+                    <span
+                      className={`px-2 py-0.5 rounded font-bold uppercase ${
+                        c.is_unlocked
+                          ? "bg-emerald-500/15 text-emerald-400"
+                          : "bg-amber-500/15 text-amber-300"
+                      }`}
+                    >
+                      {c.is_unlocked ? "Unlocked (Verified)" : "Locked Preview"}
+                    </span>
+                  </td>
+                  <td>
+                    <button
+                      onClick={() => toggleCertUnlock(c.id, !c.is_unlocked)}
+                      className={`px-2.5 py-1 rounded font-bold ${
+                        c.is_unlocked
+                          ? "bg-slate-800 hover:bg-slate-700 text-amber-300"
+                          : "bg-emerald-500 hover:bg-emerald-400 text-slate-950"
+                      }`}
+                    >
+                      {c.is_unlocked ? "Lock Certificate" : "Force Unlock PDF"}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Direct Student Plan & Compute Quota CRUD */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+        <h2 className="text-lg font-bold mb-1">Student Subscription Tier &amp; Compute Quota CRUD</h2>
+        <p className="text-xs text-slate-400 mb-4">
+          Manually upgrade/downgrade student tiers, add days, or grant bonus lab compute minutes.
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="uppercase text-slate-400 border-b border-slate-800">
+              <tr>
+                <th className="py-2">Learner</th>
+                <th>Plan Tier</th>
+                <th>Add Days</th>
+                <th>Bonus Mins</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(revData?.student_entitlements || []).map((stu: any) => {
+                const draft = entitlementEdit[stu.id] || {
+                  plan_tier: stu.raw_plan_tier || "explorer",
+                  extend_days: 0,
+                  bonus_compute_minutes: stu.bonus_compute_minutes || 0,
+                };
+                return (
+                  <tr key={stu.id} className="border-b border-slate-800/50">
+                    <td className="py-2.5">
+                      <div className="font-semibold text-white">{stu.full_name}</div>
+                      <div className="text-slate-400">{stu.email}</div>
+                    </td>
+                    <td>
+                      <select
+                        value={draft.plan_tier}
+                        onChange={(e) =>
+                          setEntitlementEdit({
+                            ...entitlementEdit,
+                            [stu.id]: { ...draft, plan_tier: e.target.value },
+                          })
+                        }
+                        className="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white"
+                      >
+                        <option value="explorer">Explorer (Free)</option>
+                        <option value="track_pass">Track Pass</option>
+                        <option value="pro_monthly">Pro Monthly</option>
+                        <option value="pro_quarterly">Pro Quarterly</option>
+                        <option value="cohort_seat">Cohort Seat</option>
+                      </select>
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        min={0}
+                        value={draft.extend_days}
+                        onChange={(e) =>
+                          setEntitlementEdit({
+                            ...entitlementEdit,
+                            [stu.id]: { ...draft, extend_days: parseInt(e.target.value || "0", 10) },
+                          })
+                        }
+                        className="w-20 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white"
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        min={0}
+                        step={30}
+                        value={draft.bonus_compute_minutes}
+                        onChange={(e) =>
+                          setEntitlementEdit({
+                            ...entitlementEdit,
+                            [stu.id]: {
+                              ...draft,
+                              bonus_compute_minutes: parseInt(e.target.value || "0", 10),
+                            },
+                          })
+                        }
+                        className="w-24 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white"
+                      />
+                    </td>
+                    <td>
+                      <button
+                        onClick={() => saveStudentEntitlement(stu)}
+                        className="px-3 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold"
+                      >
+                        Save Entitlement
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
       </>
       )}
 
