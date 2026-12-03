@@ -147,8 +147,28 @@ export function CertificateModal({
           </div>
         </div>
 
-        <div className="p-6 md:p-8 bg-slate-950">
-          <div className="relative rounded-xl border-2 border-emerald-500/70 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 p-8 md:p-12 text-center shadow-inner">
+        <div
+          className={`p-6 md:p-8 bg-slate-950 ${!isUnlocked ? "select-none" : ""}`}
+          onContextMenu={(e) => {
+            if (!isUnlocked) e.preventDefault();
+          }}
+        >
+          <div className="relative overflow-hidden rounded-xl border-2 border-emerald-500/70 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 p-8 md:p-12 text-center shadow-inner">
+            {!isUnlocked && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-12 overflow-hidden opacity-25 -rotate-12"
+              >
+                {Array.from({ length: 5 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="whitespace-nowrap font-mono text-xl md:text-2xl font-black tracking-[0.25em] text-amber-400 uppercase"
+                  >
+                    UNOFFICIAL PREVIEW • PAY TO UNLOCK OFFICIAL CREDENTIAL • NOT FOR VERIFICATION
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="flex flex-col items-center justify-center mb-4">
               <AcademyLogo size={46} />
               <div className="mt-2 inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold uppercase tracking-widest">
@@ -193,9 +213,26 @@ export function CertificateModal({
                   </div>
                 </div>
                 <div className="flex flex-col items-center justify-center">
-                  <div className="w-20 h-20 rounded-full border-2 border-amber-400/70 bg-emerald-500/10 flex flex-col items-center justify-center">
-                    <ShieldCheck className="w-6 h-6 text-amber-400 mb-0.5" />
-                    <span className="text-[10px] font-bold tracking-wider text-emerald-300">VERIFIED</span>
+                  <div
+                    className={`w-20 h-20 rounded-full border-2 flex flex-col items-center justify-center ${
+                      isUnlocked
+                        ? "border-amber-400/70 bg-emerald-500/10"
+                        : "border-slate-600 bg-slate-800/60"
+                    }`}
+                  >
+                    {isUnlocked ? (
+                      <>
+                        <ShieldCheck className="w-6 h-6 text-amber-400 mb-0.5" />
+                        <span className="text-[10px] font-bold tracking-wider text-emerald-300">VERIFIED</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-5 h-5 text-amber-400 mb-0.5" />
+                        <span className="text-[9px] font-bold tracking-wider text-amber-300 text-center leading-tight">
+                          PREVIEW<br />ONLY
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
                 <div className="sm:text-right">
@@ -208,14 +245,20 @@ export function CertificateModal({
 
           <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
             <span>Public Verification Registry URL:</span>
-            <a
-              href={`/verify/${cert.certificate_number}`}
-              target="_blank"
-              rel="noreferrer"
-              className="text-emerald-400 hover:underline font-mono inline-flex items-center gap-1"
-            >
-              {verifyUrl} <ExternalLink className="w-3 h-3" />
-            </a>
+            {isUnlocked ? (
+              <a
+                href={`/verify/${cert.certificate_number}`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-emerald-400 hover:underline font-mono inline-flex items-center gap-1"
+              >
+                {verifyUrl} <ExternalLink className="w-3 h-3" />
+              </a>
+            ) : (
+              <span className="text-amber-400/90 font-mono inline-flex items-center gap-1.5">
+                <Lock className="w-3 h-3" /> Locked until official credential unlock (Registry inactive)
+              </span>
+            )}
           </div>
         </div>
       </div>

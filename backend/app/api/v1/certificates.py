@@ -66,9 +66,11 @@ async def resolve_instructor_for_user(
 
 
 def serialize_certificate(cert: Certificate) -> dict:
+    unlocked = bool(getattr(cert, "is_unlocked", False))
+    masked_num = cert.certificate_number if unlocked else f"{cert.certificate_number[:9]}••••••••"
     return {
         "id": str(cert.id),
-        "certificate_number": cert.certificate_number,
+        "certificate_number": masked_num,
         "credential_type": cert.credential_type,
         "lab_template_id": str(cert.lab_template_id) if cert.lab_template_id else None,
         "course_slug": cert.course_slug,
@@ -170,6 +172,11 @@ async def verify_certificate_public(
     cert = res.scalar_one_or_none()
     if not cert:
         raise HTTPException(status_code=404, detail="Certificate ID not found in registry")
+    if not bool(getattr(cert, "is_unlocked", False)):
+        raise HTTPException(
+            status_code=403,
+            detail="Credential pending official issuance — unlock required for public registry verification",
+        )
     return {
         "valid": True,
         "certificate": serialize_certificate(cert),
