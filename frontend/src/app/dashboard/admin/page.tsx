@@ -95,6 +95,127 @@ export default function AdminDashboard() {
     }
   };
 
+  const [pendingTrackChoices, setPendingTrackChoices] = useState<Record<string, string[]>>({});
+  const [facultyTrackChoices, setFacultyTrackChoices] = useState<Record<string, string[]>>({});
+  const [selectedCourseInstructor, setSelectedCourseInstructor] = useState<Record<string, string>>({});
+  const [newTrack, setNewTrack] = useState({ title: "", slug: "", code: "", description: "" });
+  const [newCourse, setNewCourse] = useState({
+    track_slug: "networking",
+    title: "",
+    slug: "",
+    code: "",
+    description: "",
+    route_path: "/academy/ccna-v2",
+  });
+
+  const togglePendingTrack = (userId: string, initial: string[], slug: string) => {
+    const curr = pendingTrackChoices[userId] ?? initial;
+    const next = curr.includes(slug) ? curr.filter((s) => s !== slug) : [...curr, slug];
+    setPendingTrackChoices({ ...pendingTrackChoices, [userId]: next });
+  };
+
+  const toggleFacultyTrack = (userId: string, initial: string[], slug: string) => {
+    const curr = facultyTrackChoices[userId] ?? initial;
+    const next = curr.includes(slug) ? curr.filter((s) => s !== slug) : [...curr, slug];
+    setFacultyTrackChoices({ ...facultyTrackChoices, [userId]: next });
+  };
+
+  const reviewInstructor = async (userId: string, decision: "approve" | "reject", defaultTracks: string[] = []) => {
+    setBanner(null);
+    try {
+      const approved_tracks = pendingTrackChoices[userId] ?? defaultTracks;
+      await api.post(`/admin/instructors/${userId}/review`, { decision, approved_tracks });
+      setBanner({
+        type: "ok",
+        text: decision === "approve"
+          ? "Instructor approved & allocated to selected Academic Tracks."
+          : "Instructor privileges de-approved / rejected.",
+      });
+      loadData();
+    } catch (e: any) {
+      setBanner({ type: "err", text: e?.response?.data?.detail || "Instructor review failed." });
+    }
+  };
+
+  const saveFacultyTracks = async (userId: string, initial: string[]) => {
+    setBanner(null);
+    const track_slugs = facultyTrackChoices[userId] ?? initial;
+    try {
+      await api.put(`/admin/instructors/${userId}/tracks`, { track_slugs });
+      setBanner({ type: "ok", text: "Instructor tracks reallocated." });
+      loadData();
+    } catch (e: any) {
+      setBanner({ type: "err", text: e?.response?.data?.detail || "Track reallocation failed." });
+    }
+  };
+
+  const handleCreateTrack = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBanner(null);
+    try {
+      await api.post("/admin/tracks", {
+        ...newTrack,
+        slug: newTrack.slug || newTrack.title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      });
+      setNewTrack({ title: "", slug: "", code: "", description: "" });
+      setBanner({ type: "ok", text: "Academic Track created." });
+      loadData();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Failed to create track." });
+    }
+  };
+
+  const handleCreateCourse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBanner(null);
+    try {
+      await api.post("/admin/courses", {
+        ...newCourse,
+        slug: newCourse.slug || newCourse.title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      });
+      setNewCourse({
+        track_slug: newCourse.track_slug,
+        title: "",
+        slug: "",
+        code: "",
+        description: "",
+        route_path: "/academy/ccna-v2",
+      });
+      setBanner({ type: "ok", text: "Course created under selected Track." });
+      loadData();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Failed to create course." });
+    }
+  };
+
+  const assignCourseFaculty = async (courseSlug: string) => {
+    const instructor_id = selectedCourseInstructor[courseSlug];
+    if (!instructor_id) return;
+    setBanner(null);
+    try {
+      await api.post("/admin/courses/assign-instructor", {
+        course_slug: courseSlug,
+        instructor_id,
+        is_default: false,
+      });
+      setBanner({ type: "ok", text: `Faculty assigned to ${courseSlug}.` });
+      loadData();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Course assignment failed." });
+    }
+  };
+
+  const removeCourseFaculty = async (courseSlug: string, instructorId: string) => {
+    setBanner(null);
+    try {
+      await api.delete(`/admin/courses/${courseSlug}/instructors/${instructorId}`);
+      setBanner({ type: "ok", text: "Course faculty assignment removed." });
+      loadData();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Removal failed." });
+    }
+  };
+
   if (!data) return <div className="p-10 text-slate-400">Loading Admin Control Plane...</div>;
 
   const credit = data.credit_summary || {};
@@ -211,6 +332,298 @@ export default function AdminDashboard() {
             className="h-full bg-emerald-400 transition-all"
             style={{ width: `${Math.min(100, Math.max(1, 100 - Number(credit.percent_used || 0)))}%` }}
           />
+        </div>
+      </div>
+
+      {/* Instructor Verification, Track Allocation & De-approval */}
+      <div className="bg-slate-900 border border-amber-500/30 rounded-2xl p-6 space-y-5">
+        <div className="flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-white">Instructor Verification, Track Allocation &amp; Governance</h2>
+            <p className="text-xs text-slate-400">
+              Approve applicants, toggle/reallocate their Academic Tracks, or de-approve instructor access at any time.
+            </p>
+          </div>
+          <span className="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
+            Pending: {(data.pending_instructors || []).length} · Approved Faculty: {(data.approved_instructors || []).length}
+          </span>
+        </div>
+
+        {(data.pending_instructors || []).length === 0 ? (
+          <div className="text-sm text-slate-400 bg-slate-950/60 border border-slate-800 rounded-xl p-4">
+            No pending instructor applications.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th className="py-2">Applicant</th>
+                  <th>Qualifications</th>
+                  <th>Requested &amp; Approved Tracks (Toggle)</th>
+                  <th className="text-right">Decision</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(data.pending_instructors || []).map((app: any) => {
+                  const activeChoices = pendingTrackChoices[app.id] ?? (app.requested_tracks || []);
+                  return (
+                    <tr key={app.id} className="border-b border-slate-800/50">
+                      <td className="py-3">
+                        <div className="font-semibold text-white">{app.full_name}</div>
+                        <div className="text-xs text-slate-400">{app.email} · {app.country}</div>
+                      </td>
+                      <td className="text-xs text-slate-300 max-w-xs">{app.bio}</td>
+                      <td className="py-2">
+                        <div className="flex flex-wrap gap-1.5">
+                          {(data.tracks || []).map((tr: any) => {
+                            const checked = activeChoices.includes(tr.slug);
+                            return (
+                              <button
+                                key={tr.slug}
+                                type="button"
+                                onClick={() => togglePendingTrack(app.id, app.requested_tracks || [], tr.slug)}
+                                className={`px-2 py-1 rounded-lg text-[11px] font-bold border ${
+                                  checked
+                                    ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
+                                    : "bg-slate-950 border-slate-800 text-slate-400"
+                                }`}
+                              >
+                                {checked ? "✓ " : ""}{tr.title}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </td>
+                      <td className="text-right space-x-2 whitespace-nowrap">
+                        <button
+                          onClick={() => reviewInstructor(app.id, "approve", app.requested_tracks || [])}
+                          className="px-3 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          onClick={() => reviewInstructor(app.id, "reject")}
+                          className="px-3 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs"
+                        >
+                          Reject
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Approved Faculty Track Reallocation & De-approval */}
+        <div className="space-y-2 pt-3 border-t border-slate-800">
+          <h3 className="text-sm font-bold text-slate-200">Approved Faculty Track Allocation &amp; Status</h3>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th className="py-2">Faculty Member</th>
+                  <th>Allocated Academic Tracks (Click to Reallocate)</th>
+                  <th className="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(data.approved_instructors || []).map((inst: any) => {
+                  const isAdminUser = inst.role === "admin";
+                  const currentSlugs = facultyTrackChoices[inst.id] ?? (inst.allocated_tracks || []);
+                  return (
+                    <tr key={inst.id} className="border-b border-slate-800/50">
+                      <td className="py-2.5">
+                        <div className="font-bold text-white">{inst.full_name}</div>
+                        <div className="text-slate-400">{inst.email} · {inst.role.toUpperCase()}</div>
+                      </td>
+                      <td className="py-2">
+                        {isAdminUser ? (
+                          <span className="text-emerald-400 font-semibold">All Academic Tracks (Academic Director)</span>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5">
+                            {(data.tracks || []).map((tr: any) => {
+                              const active = currentSlugs.includes(tr.slug);
+                              return (
+                                <button
+                                  key={tr.slug}
+                                  type="button"
+                                  onClick={() => toggleFacultyTrack(inst.id, inst.allocated_tracks || [], tr.slug)}
+                                  className={`px-2 py-0.5 rounded-md border font-semibold ${
+                                    active
+                                      ? "bg-cyan-500/20 border-cyan-500/50 text-cyan-200"
+                                      : "bg-slate-950 border-slate-800 text-slate-500"
+                                  }`}
+                                >
+                                  {active ? "✓ " : "+ "}{tr.title}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </td>
+                      <td className="text-right space-x-2 whitespace-nowrap">
+                        {!isAdminUser && (
+                          <>
+                            <button
+                              onClick={() => saveFacultyTracks(inst.id, inst.allocated_tracks || [])}
+                              className="px-2.5 py-1 rounded bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 font-bold"
+                            >
+                              Save Tracks
+                            </button>
+                            <button
+                              onClick={() => reviewInstructor(inst.id, "reject")}
+                              className="px-2.5 py-1 rounded bg-rose-500/15 border border-rose-500/40 text-rose-300"
+                            >
+                              De-approve
+                            </button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* Academic Track & Course Catalog Builder + Course Faculty Mapping */}
+      <div className="bg-slate-900 border border-emerald-500/30 rounded-2xl p-6 space-y-5">
+        <div>
+          <h2 className="text-lg font-bold text-white">Academic Track &amp; Course Catalog Builder</h2>
+          <p className="text-xs text-slate-400">
+            Create new Academic Tracks (e.g., Networking, Cybersecurity, Cloud) and add new Courses directly under any Track.
+          </p>
+        </div>
+        <div className="grid md:grid-cols-2 gap-6">
+          <form onSubmit={handleCreateTrack} className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
+            <div className="text-xs font-bold uppercase tracking-wider text-emerald-400">1. Add New Academic Track</div>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                required
+                placeholder="Track Name (e.g., Cloud Security)"
+                value={newTrack.title}
+                onChange={(e) => setNewTrack({ ...newTrack, title: e.target.value })}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+              />
+              <input
+                required
+                placeholder="Code (e.g., CLD-SEC)"
+                value={newTrack.code}
+                onChange={(e) => setNewTrack({ ...newTrack, code: e.target.value })}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+              />
+            </div>
+            <input
+              placeholder="Description"
+              value={newTrack.description}
+              onChange={(e) => setNewTrack({ ...newTrack, description: e.target.value })}
+              className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+            />
+            <button type="submit" className="px-4 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold text-xs">
+              Create Track
+            </button>
+          </form>
+
+          <form onSubmit={handleCreateCourse} className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
+            <div className="text-xs font-bold uppercase tracking-wider text-cyan-400">2. Add New Course Under a Track</div>
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={newCourse.track_slug}
+                onChange={(e) => setNewCourse({ ...newCourse, track_slug: e.target.value })}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+              >
+                {(data.tracks || []).map((tr: any) => (
+                  <option key={tr.slug} value={tr.slug}>Track: {tr.title}</option>
+                ))}
+              </select>
+              <input
+                required
+                placeholder="Course Code (e.g., CCNP-ENCOR)"
+                value={newCourse.code}
+                onChange={(e) => setNewCourse({ ...newCourse, code: e.target.value })}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+              />
+            </div>
+            <input
+              required
+              placeholder="Course Title (e.g., CCNP Enterprise Core)"
+              value={newCourse.title}
+              onChange={(e) => setNewCourse({ ...newCourse, title: e.target.value })}
+              className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+            />
+            <input
+              placeholder="Course Description"
+              value={newCourse.description}
+              onChange={(e) => setNewCourse({ ...newCourse, description: e.target.value })}
+              className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+            />
+            <button type="submit" className="px-4 py-1.5 rounded-lg bg-cyan-500 text-slate-950 font-bold text-xs">
+              Add Course to Track
+            </button>
+          </form>
+        </div>
+
+        {/* Active Courses & Faculty Assignment */}
+        <div className="space-y-2 pt-3 border-t border-slate-800">
+          <h3 className="text-sm font-bold text-slate-200">Active Courses &amp; Assigned Instructors</h3>
+          <div className="grid md:grid-cols-2 gap-4">
+            {(data.courses || []).map((course: any) => (
+              <div key={course.slug} className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-white">{course.title}</span>
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-mono text-[11px]">
+                    Track: {course.track_slug}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(course.assigned_instructors || []).map((ai: any) => (
+                    <span
+                      key={ai.id}
+                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-[11px] text-slate-200"
+                    >
+                      {ai.full_name}
+                      <button
+                        type="button"
+                        onClick={() => removeCourseFaculty(course.slug, ai.id)}
+                        className="text-rose-400 hover:text-rose-300 font-bold"
+                        title="Remove instructor"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <select
+                    value={selectedCourseInstructor[course.slug] || ""}
+                    onChange={(e) =>
+                      setSelectedCourseInstructor({ ...selectedCourseInstructor, [course.slug]: e.target.value })
+                    }
+                    className="flex-1 px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-xs text-slate-200"
+                  >
+                    <option value="">Select Approved Faculty...</option>
+                    {(data.approved_instructors || []).map((inst: any) => (
+                      <option key={inst.id} value={inst.id}>
+                        {inst.full_name} ({inst.role})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => assignCourseFaculty(course.slug)}
+                    className="px-3 py-1 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold"
+                  >
+                    Assign
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
