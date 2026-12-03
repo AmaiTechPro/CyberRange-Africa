@@ -410,7 +410,15 @@ export default function AcademyDomainStudioPage() {
                 {renderLessonVisualizersForSlug(activeLesson.slug, activeLesson.title)}
 
                 {/* Academy Rendering Engine (Concept, Exam Alert, Troubleshooting, Real World, Career & Lab Cards) */}
-                <IPv4MasteryStudio />
+                {(() => {
+                  const ctxText = `${activeLesson?.code || ""} ${activeLesson?.slug || ""} ${activeLesson?.title || ""} ${activeSectionCode || ""}`.toLowerCase();
+                  const isSection5OrIpv4 =
+                    ctxText.includes("d1-s5") ||
+                    ctxText.includes("ipv4") ||
+                    ctxText.includes("subnet") ||
+                    ctxText.includes("cidr");
+                  return isSection5OrIpv4 ? <IPv4MasteryStudio /> : null;
+                })()}
                 <AcademyRenderingEngine
                   lessonSlug={activeLesson.slug}
                   lessonTitle={activeLesson.title}

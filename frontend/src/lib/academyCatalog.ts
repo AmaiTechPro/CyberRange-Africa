@@ -216,3 +216,94 @@ export const D1_S5_MASTERY_SPEC = {
   sectionQuizCount: 60,
   quizPassThresholdPercent: 80,
 } as const;
+
+export type ToolScopeTier = "ACADEMY" | "DOMAIN" | "SECTION";
+
+export interface ScopedToolConfig {
+  id: string;
+  label: string;
+  scope: ToolScopeTier;
+  sections?: string[];
+  modes?: Array<"LESSON" | "LAB" | "CHALLENGE" | "TROUBLESHOOT">;
+}
+
+export const TOOL_CLASSIFICATION: ScopedToolConfig[] = [
+  // Academy-Level Tools
+  { id: "progress_tracking", label: "Progress Tracking", scope: "ACADEMY" },
+  { id: "search", label: "Search", scope: "ACADEMY" },
+  { id: "flashcards", label: "Flashcards", scope: "ACADEMY" },
+  { id: "achievements", label: "Achievements", scope: "ACADEMY" },
+  { id: "notes", label: "Notes", scope: "ACADEMY" },
+  { id: "bookmarks", label: "Bookmarks", scope: "ACADEMY" },
+
+  // Domain-Level Tools
+  { id: "packet_flow_viewer", label: "Packet Flow Viewer", scope: "DOMAIN" },
+  { id: "troubleshooting_center", label: "Troubleshooting Center", scope: "DOMAIN" },
+
+  // Section-Level Tools: D1-S4 (Ethernet & Switching)
+  {
+    id: "ethernet_frame_visualizer",
+    label: "Ethernet Frame Visualizer",
+    scope: "SECTION",
+    sections: ["D1-S4"],
+    modes: ["LESSON", "LAB", "CHALLENGE"],
+  },
+  {
+    id: "mac_learning_simulator",
+    label: "MAC Learning Simulator",
+    scope: "SECTION",
+    sections: ["D1-S4"],
+    modes: ["LESSON", "LAB", "CHALLENGE"],
+  },
+
+  // Section-Level Tools: D1-S5 (IPv4 Mastery Studio)
+  {
+    id: "ipv4_calculator",
+    label: "IPv4 Calculator",
+    scope: "SECTION",
+    sections: ["D1-S5"],
+    modes: ["LESSON", "LAB", "CHALLENGE"],
+  },
+  {
+    id: "cidr_explorer",
+    label: "CIDR Explorer",
+    scope: "SECTION",
+    sections: ["D1-S5"],
+    modes: ["LESSON", "LAB", "CHALLENGE"],
+  },
+  {
+    id: "binary_trainer",
+    label: "Binary Trainer",
+    scope: "SECTION",
+    sections: ["D1-S5"],
+    modes: ["LESSON", "LAB", "CHALLENGE"],
+  },
+  {
+    id: "subnetting_challenge_engine",
+    label: "Subnetting Challenge Engine",
+    scope: "SECTION",
+    sections: ["D1-S5"],
+    modes: ["LESSON", "LAB", "CHALLENGE"],
+  },
+];
+
+export function resolveScopedAcademyTools(params: {
+  sectionCode?: string;
+  mode?: "LESSON" | "LAB" | "CHALLENGE" | "TROUBLESHOOT";
+  explicitlyReferencedTools?: string[];
+}) {
+  const sec = (params.sectionCode || "").toUpperCase();
+  const mode = params.mode || "LESSON";
+  const explicit = new Set((params.explicitlyReferencedTools || []).map((x) => x.toLowerCase()));
+
+  return TOOL_CLASSIFICATION.filter((tool) => {
+    if (explicit.has(tool.id.toLowerCase())) return true;
+    if (tool.scope === "ACADEMY" || tool.scope === "DOMAIN") return true;
+    if (tool.scope === "SECTION") {
+      const sectionMatch = !tool.sections || tool.sections.includes(sec);
+      const modeMatch = !tool.modes || tool.modes.includes(mode);
+      return sectionMatch && modeMatch;
+    }
+    return false;
+  });
+}
