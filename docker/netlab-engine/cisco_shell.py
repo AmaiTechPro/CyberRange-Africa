@@ -1215,7 +1215,7 @@ class CiscoIOSShell:
                 self.mode = "config-line"
             elif low.startswith("line vty"):
                 self.ctx_name = "vty"
-                nums = [int(x) for x in parts[2:] if x.isdigit()]
+                nums = [int(x) for x in low.split()[2:] if x.isdigit()]
                 self.vty_range = (nums[0], nums[1]) if len(nums) >= 2 else ((nums[0], nums[0]) if nums else (0, 4))
                 self.mode = "config-line"
             elif low.startswith("spanning-tree mode "):
@@ -1297,8 +1297,17 @@ class CiscoIOSShell:
             if ev == "BREAK":
                 print("% Interrupt received")
                 continue
-            if not self.execute_line(line):
-                break
+            try:
+                if not self.execute_line(line):
+                    break
+            except Exception as _cli_err:
+                import traceback as _tb
+                try:
+                    with open("/tmp/.cisco_shell_err.log", "a") as _lf:
+                        _lf.write(_tb.format_exc() + "\n")
+                except Exception:
+                    pass
+                print("% Invalid input detected at '^' marker.")
 
 
 
@@ -1717,4 +1726,16 @@ def dispatch_node_cli():
 
 
 if __name__ == "__main__":
-    dispatch_node_cli()
+    try:
+        dispatch_node_cli()
+    except KeyboardInterrupt:
+        pass
+    except Exception:
+        import traceback as _tb
+        try:
+            with open("/tmp/.cisco_shell_err.log", "a") as _lf:
+                _lf.write(_tb.format_exc() + "\n")
+        except Exception:
+            pass
+        print("% CLI session terminated safely.")
+        sys.exit(1)
