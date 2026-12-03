@@ -411,7 +411,7 @@ export default function AcademyDomainStudioPage() {
 
                 {/* Academy Rendering Engine (Concept, Exam Alert, Troubleshooting, Real World, Career & Lab Cards) */}
                 {(() => {
-                  const ctxText = `${activeLesson?.code || ""} ${activeLesson?.slug || ""} ${activeLesson?.title || ""} ${activeSectionCode || ""}`.toLowerCase();
+                  const ctxText = `${activeLesson?.code || ""} ${activeLesson?.slug || ""} ${activeLesson?.title || ""}`.toLowerCase();
                   const isSection5OrIpv4 =
                     ctxText.includes("d1-s5") ||
                     ctxText.includes("ipv4") ||
