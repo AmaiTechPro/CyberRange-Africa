@@ -225,12 +225,11 @@ async def grade_lab_session(
         user.xp_points += xp_delta
 
         badge_res = await db.execute(select(Badge).where(Badge.category == template.category))
-        badge = badge_res.scalar_one_or_none()
-        if badge:
+        for badge in badge_res.scalars().all():
             existing_ub = await db.execute(
                 select(UserBadge).where(UserBadge.user_id == user.id, UserBadge.badge_id == badge.id)
             )
-            if not existing_ub.scalar_one_or_none():
+            if not existing_ub.scalars().first():
                 db.add(UserBadge(user_id=user.id, badge_id=badge.id))
 
         cert = await issue_certificate_for_completion(
