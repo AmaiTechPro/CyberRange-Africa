@@ -19,6 +19,8 @@ from app.models.domain import (
     Certificate,
     LabSession,
     PaymentTransaction,
+    LabTemplate,
+    TrackInstructorAssignment,
     User,
     UserRole,
 )
@@ -248,6 +250,22 @@ async def initialize_checkout(
     amount_minor = int(major_amount * 100)
     reference = f"CR-{datetime.utcnow().strftime('%Y%m%d')}-{secrets.token_hex(5).upper()}"
 
+    attributed_instructor_id = None
+    if payload.certificate_id:
+        cert_obj = (await db.execute(select(Certificate).where(Certificate.id == payload.certificate_id))).scalar_one_or_none()
+        if cert_obj and cert_obj.lab_template_id:
+            tpl_obj = (await db.execute(select(LabTemplate).where(LabTemplate.id == cert_obj.lab_template_id))).scalar_one_or_none()
+            if tpl_obj and tpl_obj.instructor_id:
+                attributed_instructor_id = tpl_obj.instructor_id
+        if not attributed_instructor_id and cert_obj and cert_obj.category:
+            tia = (await db.execute(select(TrackInstructorAssignment).where(TrackInstructorAssignment.track_slug == cert_obj.category))).scalars().first()
+            if tia:
+                attributed_instructor_id = tia.instructor_id
+    elif payload.track_slug:
+        tia = (await db.execute(select(TrackInstructorAssignment).where(TrackInstructorAssignment.track_slug == payload.track_slug))).scalars().first()
+        if tia:
+            attributed_instructor_id = tia.instructor_id
+
     tx = PaymentTransaction(
         reference=reference,
         user_id=user.id,
@@ -256,6 +274,7 @@ async def initialize_checkout(
         amount_minor=amount_minor,
         target_certificate_id=payload.certificate_id,
         target_track_slug=payload.track_slug,
+        instructor_id=attributed_instructor_id,
         status="pending",
     )
     db.add(tx)

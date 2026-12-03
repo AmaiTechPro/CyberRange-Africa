@@ -13,7 +13,8 @@ from app.db.session import get_db
 from app.models.domain import (
     User, UserRole, LabSession, SessionStatus, AuditLog,
     LabTemplate, CourseInstructorAssignment, StudentCourseEnrollment,
-    AcademicTrack, AcademyCourse, TrackInstructorAssignment
+    AcademicTrack, AcademyCourse, TrackInstructorAssignment,
+    PaymentTransaction, Certificate
 )
 from app.core.security import require_admin
 from app.core.rate_limit import redis_client
@@ -646,3 +647,374 @@ async def force_terminate_session(
     )
     await db.commit()
     return {"status": "terminated", "session_id": str(session.id)}
+
+
+# ==============================================================================
+# REVENUE LEDGER, INSTRUCTOR PAYOUTS & FULL ENTITLEMENT CRUD
+# ==============================================================================
+
+MONTHLY_AZURE_OPERATING_FLOOR_USD = 164.00
+MONTHLY_AZURE_OPERATING_FLOOR_KES = 21320.00
+INSTRUCTOR_REV_SHARE_RATE = 0.25  # 25% net revenue share to assigned instructor
+
+
+class ManualTransactionCreatePayload(BaseModel):
+    user_email: str
+    product_code: str
+    currency: str = "KES"
+    amount_major: float = Field(..., gt=0)
+    reference: Optional[str] = None
+    certificate_id: Optional[UUID] = None
+    track_slug: Optional[str] = None
+    instructor_id: Optional[UUID] = None
+    status: str = "success"
+
+
+class TransactionUpdatePayload(BaseModel):
+    status: str  # success, pending, refunded, failed
+    note: Optional[str] = None
+
+
+class CertificateUnlockTogglePayload(BaseModel):
+    is_unlocked: bool
+
+
+class UserEntitlementUpdatePayload(BaseModel):
+    plan_tier: str
+    extend_days: int = 0
+    bonus_compute_minutes: Optional[int] = None
+    unlocked_tracks: Optional[List[str]] = None
+
+
+@router.get("/revenue")
+async def get_admin_revenue_ledger(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    from app.api.v1.billing import PLAN_CATALOG, get_effective_tier
+
+    users = (await db.execute(select(User))).scalars().all()
+    user_map = {u.id: u for u in users}
+
+    txs = (
+        await db.execute(select(PaymentTransaction).order_by(PaymentTransaction.created_at.desc()))
+    ).scalars().all()
+
+    certs = (
+        await db.execute(select(Certificate).order_by(Certificate.issued_at.desc()))
+    ).scalars().all()
+
+    now = datetime.utcnow()
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+    monthly_gross_kes = 0.0
+    monthly_gross_usd = 0.0
+    all_time_gross_kes = 0.0
+    all_time_gross_usd = 0.0
+
+    instructor_acc: dict = {}
+
+    tx_rows = []
+    for t in txs:
+        major = round((t.amount_minor or 0) / 100.0, 2)
+        u = user_map.get(t.user_id)
+        inst = user_map.get(t.instructor_id) if t.instructor_id else None
+
+        if t.status == "success":
+            kes_equiv = major if t.currency == "KES" else round(major * 130.0, 2)
+            usd_equiv = major if t.currency == "USD" else round(major / 130.0, 2)
+            all_time_gross_kes += kes_equiv
+            all_time_gross_usd += usd_equiv
+            if (t.paid_at or t.created_at) >= month_start:
+                monthly_gross_kes += kes_equiv
+                monthly_gross_usd += usd_equiv
+
+            if inst:
+                entry = instructor_acc.setdefault(
+                    str(inst.id),
+                    {
+                        "instructor_id": str(inst.id),
+                        "instructor_name": inst.full_name,
+                        "instructor_email": inst.email,
+                        "transactions_count": 0,
+                        "gross_kes": 0.0,
+                        "payout_share_kes": 0.0,
+                        "payout_share_usd": 0.0,
+                    },
+                )
+                entry["transactions_count"] += 1
+                entry["gross_kes"] = round(entry["gross_kes"] + kes_equiv, 2)
+                entry["payout_share_kes"] = round(entry["gross_kes"] * INSTRUCTOR_REV_SHARE_RATE, 2)
+                entry["payout_share_usd"] = round(entry["payout_share_kes"] / 130.0, 2)
+
+        tx_rows.append(
+            {
+                "id": str(t.id),
+                "reference": t.reference,
+                "user_id": str(t.user_id),
+                "user_name": u.full_name if u else "Unknown User",
+                "user_email": u.email if u else "",
+                "product_code": t.product_code,
+                "product_name": PLAN_CATALOG.get(t.product_code, {}).get("name", t.product_code),
+                "currency": t.currency,
+                "amount_major": major,
+                "status": t.status,
+                "target_certificate_id": str(t.target_certificate_id) if t.target_certificate_id else None,
+                "target_track_slug": t.target_track_slug,
+                "instructor_name": inst.full_name if inst else "Platform Direct",
+                "created_at": t.created_at.isoformat() if t.created_at else None,
+                "paid_at": t.paid_at.isoformat() if t.paid_at else None,
+            }
+        )
+
+    break_even_pct = min(round((monthly_gross_kes / MONTHLY_AZURE_OPERATING_FLOOR_KES) * 100.0, 1), 100.0)
+
+    cert_rows = [
+        {
+            "id": str(c.id),
+            "certificate_number": c.certificate_number,
+            "recipient_name": c.recipient_name,
+            "user_email": user_map[c.user_id].email if c.user_id in user_map else "",
+            "credential_title": c.credential_title,
+            "category": c.category,
+            "score": c.score,
+            "max_points": c.max_points,
+            "instructor_name": c.instructor_name,
+            "is_unlocked": bool(getattr(c, "is_unlocked", False)),
+            "issued_at": c.issued_at.isoformat() if c.issued_at else None,
+        }
+        for c in certs
+    ]
+
+    student_entitlements = [
+        {
+            "id": str(u.id),
+            "full_name": u.full_name,
+            "email": u.email,
+            "role": u.role.value,
+            "plan_tier": get_effective_tier(u),
+            "raw_plan_tier": getattr(u, "plan_tier", "explorer"),
+            "plan_expires_at": u.plan_expires_at.isoformat() if getattr(u, "plan_expires_at", None) else None,
+            "bonus_compute_minutes": int(getattr(u, "bonus_compute_minutes", 0) or 0),
+            "unlocked_tracks": list(getattr(u, "unlocked_tracks", None) or []),
+        }
+        for u in users
+        if u.role == UserRole.STUDENT
+    ]
+
+    return {
+        "metrics": {
+            "monthly_gross_kes": round(monthly_gross_kes, 2),
+            "monthly_gross_usd": round(monthly_gross_usd, 2),
+            "all_time_gross_kes": round(all_time_gross_kes, 2),
+            "all_time_gross_usd": round(all_time_gross_usd, 2),
+            "operating_floor_kes": MONTHLY_AZURE_OPERATING_FLOOR_KES,
+            "operating_floor_usd": MONTHLY_AZURE_OPERATING_FLOOR_USD,
+            "break_even_pct": break_even_pct,
+            "instructor_share_rate_pct": int(INSTRUCTOR_REV_SHARE_RATE * 100),
+        },
+        "instructor_payouts": list(instructor_acc.values()),
+        "transactions": tx_rows,
+        "certificates": cert_rows,
+        "student_entitlements": student_entitlements,
+    }
+
+
+@router.post("/transactions")
+async def admin_create_manual_transaction(
+    payload: ManualTransactionCreatePayload,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    import secrets
+    from app.api.v1.billing import _fulfill_transaction
+
+    target_user = (
+        await db.execute(select(User).where(func.lower(User.email) == payload.user_email.strip().lower()))
+    ).scalar_one_or_none()
+    if not target_user:
+        raise HTTPException(status_code=404, detail=f"No user found with email {payload.user_email}")
+
+    ref = (payload.reference or "").strip() or f"ADM-{datetime.utcnow().strftime('%Y%m%d')}-{secrets.token_hex(4).upper()}"
+    tx = PaymentTransaction(
+        reference=ref,
+        user_id=target_user.id,
+        product_code=payload.product_code,
+        currency=payload.currency.upper(),
+        amount_minor=int(round(payload.amount_major * 100)),
+        target_certificate_id=payload.certificate_id,
+        target_track_slug=payload.track_slug,
+        instructor_id=payload.instructor_id,
+        status="pending",
+    )
+    db.add(tx)
+    await db.flush()
+
+    if payload.status == "success":
+        await _fulfill_transaction(
+            db,
+            tx,
+            {"mode": "admin_manual_entry", "recorded_by": current_admin.email},
+        )
+    else:
+        tx.status = payload.status
+
+    db.add(
+        AuditLog(
+            user_id=current_admin.id,
+            action="ADMIN_TRANSACTION_CREATED",
+            resource=f"tx:{tx.reference} ({target_user.email})",
+            ip_address=request.client.host if request.client else None,
+        )
+    )
+    await db.commit()
+    return {"status": "created", "reference": tx.reference}
+
+
+@router.patch("/transactions/{tx_id}")
+async def admin_update_transaction(
+    tx_id: UUID,
+    payload: TransactionUpdatePayload,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    from sqlalchemy import update
+    from app.api.v1.billing import _fulfill_transaction
+
+    tx = (await db.execute(select(PaymentTransaction).where(PaymentTransaction.id == tx_id))).scalar_one_or_none()
+    if not tx:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+
+    new_status = payload.status.lower().strip()
+    if new_status not in ("success", "pending", "refunded", "failed"):
+        raise HTTPException(status_code=400, detail="Invalid transaction status")
+
+    if new_status == "success":
+        await _fulfill_transaction(
+            db,
+            tx,
+            {"mode": "admin_manual_reconcile", "by": current_admin.email, "note": payload.note or ""},
+        )
+    else:
+        tx.status = new_status
+        if new_status in ("refunded", "failed"):
+            if tx.product_code == "cert_unlock" and tx.target_certificate_id:
+                await db.execute(
+                    update(Certificate)
+                    .where(Certificate.id == tx.target_certificate_id)
+                    .values(is_unlocked=False)
+                )
+            elif tx.product_code in ("pro_monthly", "pro_quarterly", "cohort_seat", "track_pass"):
+                u = (await db.execute(select(User).where(User.id == tx.user_id))).scalar_one_or_none()
+                if u:
+                    u.plan_tier = "explorer"
+                    u.plan_expires_at = None
+
+    db.add(
+        AuditLog(
+            user_id=current_admin.id,
+            action="ADMIN_TRANSACTION_UPDATED",
+            resource=f"tx:{tx.reference} -> {new_status}",
+            ip_address=request.client.host if request.client else None,
+        )
+    )
+    await db.commit()
+    return {"status": "updated", "tx_status": tx.status}
+
+
+@router.delete("/transactions/{tx_id}")
+async def admin_delete_transaction(
+    tx_id: UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    tx = (await db.execute(select(PaymentTransaction).where(PaymentTransaction.id == tx_id))).scalar_one_or_none()
+    if not tx:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+
+    ref = tx.reference
+    await db.delete(tx)
+    db.add(
+        AuditLog(
+            user_id=current_admin.id,
+            action="ADMIN_TRANSACTION_DELETED",
+            resource=f"tx:{ref}",
+            ip_address=request.client.host if request.client else None,
+        )
+    )
+    await db.commit()
+    return {"status": "deleted", "reference": ref}
+
+
+@router.patch("/certificates/{cert_id}/unlock")
+async def admin_toggle_certificate_unlock(
+    cert_id: UUID,
+    payload: CertificateUnlockTogglePayload,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    cert = (await db.execute(select(Certificate).where(Certificate.id == cert_id))).scalar_one_or_none()
+    if not cert:
+        raise HTTPException(status_code=404, detail="Certificate not found")
+
+    cert.is_unlocked = payload.is_unlocked
+    db.add(
+        AuditLog(
+            user_id=current_admin.id,
+            action="ADMIN_CERTIFICATE_UNLOCK_OVERRIDE",
+            resource=f"cert:{cert.certificate_number} is_unlocked={payload.is_unlocked}",
+            ip_address=request.client.host if request.client else None,
+        )
+    )
+    await db.commit()
+    return {"status": "updated", "is_unlocked": cert.is_unlocked}
+
+
+@router.patch("/users/{user_id}/entitlement")
+async def admin_update_user_entitlement(
+    user_id: UUID,
+    payload: UserEntitlementUpdatePayload,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    from datetime import timedelta
+    from sqlalchemy import update
+
+    target = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    target.plan_tier = payload.plan_tier
+    if payload.extend_days > 0:
+        now = datetime.utcnow()
+        base = target.plan_expires_at if (target.plan_expires_at and target.plan_expires_at > now) else now
+        target.plan_expires_at = base + timedelta(days=payload.extend_days)
+    elif payload.plan_tier == "explorer":
+        target.plan_expires_at = None
+
+    if payload.bonus_compute_minutes is not None:
+        target.bonus_compute_minutes = max(0, int(payload.bonus_compute_minutes))
+
+    if payload.unlocked_tracks is not None:
+        target.unlocked_tracks = payload.unlocked_tracks
+
+    if payload.plan_tier in ("pro_monthly", "pro_quarterly", "cohort_seat"):
+        await db.execute(
+            update(Certificate).where(Certificate.user_id == target.id).values(is_unlocked=True)
+        )
+
+    db.add(
+        AuditLog(
+            user_id=current_admin.id,
+            action="ADMIN_ENTITLEMENT_UPDATED",
+            resource=f"user:{target.email} tier={target.plan_tier}",
+            ip_address=request.client.host if request.client else None,
+        )
+    )
+    await db.commit()
+    return {"status": "updated", "plan_tier": target.plan_tier}
