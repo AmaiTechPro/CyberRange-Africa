@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { IPv4MasteryStudio } from "@/components/academy/IPv4MasteryStudio";
+import { checkNavigationConsistency, isolateSectionBundle, normalizeSectionId, SECTION_REGISTRY, validateAcademyRoute, type SectionId } from "@/lib/sectionIsolation";
 import { AcademyRenderingEngine } from "@/components/academy/AcademyRenderingEngine";
 import {
   ArrowLeft, Award, BookOpen, CheckCircle2, Cpu, FileText,
@@ -411,13 +412,10 @@ export default function AcademyDomainStudioPage() {
 
                 {/* Academy Rendering Engine (Concept, Exam Alert, Troubleshooting, Real World, Career & Lab Cards) */}
                 {(() => {
-                  const ctxText = `${activeLesson?.code || ""} ${activeLesson?.slug || ""} ${activeLesson?.title || ""}`.toLowerCase();
-                  const isSection5OrIpv4 =
-                    ctxText.includes("d1-s5") ||
-                    ctxText.includes("ipv4") ||
-                    ctxText.includes("subnet") ||
-                    ctxText.includes("cidr");
-                  return isSection5OrIpv4 ? <IPv4MasteryStudio /> : null;
+                  const resolvedSec: SectionId | null =
+                    normalizeSectionId(activeLesson?.code) ||
+                    normalizeSectionId(activeLesson?.slug);
+                  return resolvedSec === "D1-S5" ? <IPv4MasteryStudio key="sim-d1-s5" /> : null;
                 })()}
                 <AcademyRenderingEngine
                   lessonSlug={activeLesson.slug}
