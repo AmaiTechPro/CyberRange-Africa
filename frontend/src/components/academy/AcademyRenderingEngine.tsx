@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { motion, AnimatePresence } from "framer-motion";
 import ReactFlow, {
@@ -14,12 +14,21 @@ import ReactFlow, {
 import "reactflow/dist/style.css";
 import {
   AlertTriangle,
+  Award,
   BookOpen,
   Briefcase,
+  CheckCircle2,
   ChevronDown,
+  ClipboardCheck,
+  Code2,
+  Compass,
+  FileSpreadsheet,
   Globe,
+  HelpCircle,
   Layers,
   Play,
+  RotateCw,
+  Sparkles,
   Terminal,
   Wrench,
 } from "lucide-react";
@@ -30,7 +39,9 @@ export type AcademyCardKind =
   | "TROUBLESHOOTING"
   | "REAL_WORLD"
   | "CAREER"
-  | "LAB";
+  | "LAB"
+  | "VERIFICATION"
+  | "SUMMARY";
 
 export interface LessonSectionInput {
   id: string;
@@ -48,21 +59,142 @@ export interface AcademyRenderingEngineProps {
   sections: LessonSectionInput[];
 }
 
+const markdownComponents: Components = {
+  h1: ({ children }) => (
+    <h1 className="text-xl md:text-2xl font-extrabold tracking-tight text-white border-b border-slate-800 pb-2 mt-5 mb-3">
+      {children}
+    </h1>
+  ),
+  h2: ({ children }) => (
+    <h2 className="text-lg md:text-xl font-bold text-cyan-200 mt-4 mb-2">
+      {children}
+    </h2>
+  ),
+  h3: ({ children }) => (
+    <h3 className="text-base font-bold text-emerald-300 mt-3 mb-1.5">
+      {children}
+    </h3>
+  ),
+  p: ({ children }) => (
+    <p className="text-xs sm:text-sm text-slate-200 leading-relaxed my-2">
+      {children}
+    </p>
+  ),
+  strong: ({ children }) => (
+    <strong className="font-bold text-white">{children}</strong>
+  ),
+  em: ({ children }) => (
+    <em className="italic text-slate-100">{children}</em>
+  ),
+  ul: ({ children }) => (
+    <ul className="my-2.5 space-y-1.5 pl-5 list-disc marker:text-emerald-400 text-xs sm:text-sm text-slate-200">
+      {children}
+    </ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="my-2.5 space-y-1.5 pl-5 list-decimal marker:text-cyan-400 marker:font-mono text-xs sm:text-sm text-slate-200">
+      {children}
+    </ol>
+  ),
+  li: ({ children }) => (
+    <li className="leading-relaxed pl-1">{children}</li>
+  ),
+  blockquote: ({ children }) => (
+    <blockquote className="my-3 rounded-xl border-l-4 border-cyan-400 bg-slate-950/80 px-4 py-2.5 text-xs sm:text-sm text-slate-200">
+      {children}
+    </blockquote>
+  ),
+  pre: ({ children }) => (
+    <pre className="my-3 rounded-xl border border-slate-800 bg-slate-950 p-3.5 font-mono text-xs text-emerald-200 overflow-x-auto">
+      {children}
+    </pre>
+  ),
+  code: ({ className, children, ...props }) => {
+    const isBlock = Boolean(className && className.startsWith("language-"));
+    if (isBlock) {
+      return (
+        <code className={`font-mono text-xs text-emerald-200 ${className || ""}`} {...props}>
+          {children}
+        </code>
+      );
+    }
+    return (
+      <code
+        className="rounded bg-slate-950 border border-slate-800 px-1.5 py-0.5 font-mono text-[11px] sm:text-xs text-emerald-300"
+        {...props}
+      >
+        {children}
+      </code>
+    );
+  },
+  table: ({ children }) => (
+    <div className="my-3 overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/90">
+      <table className="w-full text-left border-collapse text-xs">
+        {children}
+      </table>
+    </div>
+  ),
+  thead: ({ children }) => (
+    <thead className="bg-slate-900 text-cyan-300 border-b border-slate-800">
+      {children}
+    </thead>
+  ),
+  tbody: ({ children }) => (
+    <tbody className="divide-y divide-slate-800/70 text-slate-200">
+      {children}
+    </tbody>
+  ),
+  tr: ({ children }) => (
+    <tr className="hover:bg-slate-900/50 transition-colors">{children}</tr>
+  ),
+  th: ({ children }) => (
+    <th className="px-3 py-2 font-bold tracking-wide">{children}</th>
+  ),
+  td: ({ children }) => (
+    <td className="px-3 py-2 align-top">{children}</td>
+  ),
+};
+
+export interface AcademyContentRendererProps {
+  content?: string | null;
+  className?: string;
+}
+
+export function AcademyContentRenderer({
+  content,
+  className = "",
+}: AcademyContentRendererProps) {
+  if (!content || !content.trim()) return null;
+  return (
+    <div className={`academy-rich-content ${className}`}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+        {content}
+      </ReactMarkdown>
+    </div>
+  );
+}
+
 function resolveCardKind(section: LessonSectionInput): AcademyCardKind {
   const rawType = (section.section_type || "").toUpperCase();
-  const hay = `${rawType} ${section.title} ${(section.content_markdown || "").slice(0, 240)}`.toLowerCase();
+  const hay = `${rawType} ${section.title} ${(section.content_markdown || "").slice(0, 260)}`.toLowerCase();
 
   if (rawType.includes("EXAM") || hay.includes("exam alert") || hay.includes("exam trap") || hay.includes("ccna relevance")) {
     return "EXAM_ALERT";
   }
-  if (hay.includes("troubleshoot") || hay.includes("fault") || hay.includes("mismatch") || hay.includes("drop")) {
+  if (hay.includes("verify") || hay.includes("verification") || hay.includes("show mac") || hay.includes("ping ")) {
+    return "VERIFICATION";
+  }
+  if (hay.includes("troubleshoot") || hay.includes("fault") || hay.includes("mismatch") || hay.includes("warning") || hay.includes("drop")) {
     return "TROUBLESHOOTING";
   }
-  if (hay.includes("real-world") || hay.includes("real world") || hay.includes("enterprise example") || hay.includes("production")) {
+  if (hay.includes("real-world") || hay.includes("real world") || hay.includes("enterprise") || hay.includes("production")) {
     return "REAL_WORLD";
   }
-  if (hay.includes("career") || hay.includes("interview") || hay.includes("noc ") || hay.includes("architect")) {
+  if (hay.includes("career") || hay.includes("interview") || hay.includes("noc ") || hay.includes("engineer")) {
     return "CAREER";
+  }
+  if (hay.includes("summary") || hay.includes("key takeaway") || hay.includes("takeaway")) {
+    return "SUMMARY";
   }
   if (rawType.includes("CLI") || rawType.includes("LAB") || (section.cli_examples_json && section.cli_examples_json.length > 0)) {
     return "LAB";
@@ -122,7 +254,366 @@ const CARD_STYLES: Record<
     glowClass: "from-indigo-950/25 via-slate-900/90 to-slate-950",
     Icon: Terminal,
   },
+  VERIFICATION: {
+    label: "Verification Card",
+    badgeClass: "bg-teal-500/15 text-teal-300 border-teal-500/35",
+    borderClass: "border-teal-500/30 hover:border-teal-400/60",
+    glowClass: "from-teal-950/25 via-slate-900/90 to-slate-950",
+    Icon: ClipboardCheck,
+  },
+  SUMMARY: {
+    label: "Summary Card",
+    badgeClass: "bg-sky-500/15 text-sky-300 border-sky-500/35",
+    borderClass: "border-sky-500/30 hover:border-sky-400/60",
+    glowClass: "from-sky-950/25 via-slate-900/90 to-slate-950",
+    Icon: Sparkles,
+  },
 };
+
+export function AcademyHeader({
+  code,
+  title,
+  subtitle,
+}: {
+  code?: string;
+  title: string;
+  subtitle?: string;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25 }}
+      className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-1.5"
+    >
+      {code && (
+        <span className="inline-block text-[11px] font-mono uppercase tracking-wider text-emerald-400">
+          {code}
+        </span>
+      )}
+      <h1 className="text-2xl font-extrabold text-white">{title}</h1>
+      {subtitle && <AcademyContentRenderer content={subtitle} />}
+    </motion.div>
+  );
+}
+
+export function LessonHero({
+  sectionLabel,
+  title,
+  summary,
+  completed,
+  onComplete,
+}: {
+  sectionLabel?: string;
+  title: string;
+  summary?: string;
+  completed?: boolean;
+  onComplete?: () => void;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25 }}
+      className="rounded-2xl border border-slate-800 bg-slate-900/75 p-6 space-y-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          {sectionLabel && (
+            <span className="text-xs font-mono text-emerald-400">{sectionLabel}</span>
+          )}
+          <h2 className="text-xl md:text-2xl font-bold text-white mt-0.5">{title}</h2>
+        </div>
+        {onComplete && (
+          <button
+            type="button"
+            onClick={onComplete}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            {completed ? "Completed (+15 XP)" : "Mark Lesson Complete (+15 XP)"}
+          </button>
+        )}
+      </div>
+      {summary && <AcademyContentRenderer content={summary} />}
+    </motion.div>
+  );
+}
+
+function StyledKindCard({
+  kind,
+  title,
+  body,
+  footer,
+}: {
+  kind: AcademyCardKind;
+  title: string;
+  body?: string;
+  footer?: React.ReactNode;
+}) {
+  const meta = CARD_STYLES[kind];
+  const Icon = meta.Icon;
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25 }}
+      className={`rounded-2xl border bg-gradient-to-br ${meta.glowClass} ${meta.borderClass} p-5 space-y-3`}
+    >
+      <span
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold ${meta.badgeClass}`}
+      >
+        <Icon className="w-3.5 h-3.5" /> {meta.label}
+      </span>
+      <h4 className="text-base font-bold text-white">{title}</h4>
+      {body && <AcademyContentRenderer content={body} />}
+      {footer}
+    </motion.div>
+  );
+}
+
+export function ConceptCard({ title, content }: { title: string; content?: string }) {
+  return <StyledKindCard kind="CONCEPT" title={title} body={content} />;
+}
+
+export function ExamTipCard({ title, content }: { title: string; content?: string }) {
+  return <StyledKindCard kind="EXAM_ALERT" title={title} body={content} />;
+}
+
+export function TroubleshootingCard({ title, content }: { title: string; content?: string }) {
+  return <StyledKindCard kind="TROUBLESHOOTING" title={title} body={content} />;
+}
+
+export function RealWorldCard({ title, content }: { title: string; content?: string }) {
+  return <StyledKindCard kind="REAL_WORLD" title={title} body={content} />;
+}
+
+export function CareerCard({ title, content }: { title: string; content?: string }) {
+  return <StyledKindCard kind="CAREER" title={title} body={content} />;
+}
+
+export function LabCard({
+  title,
+  content,
+  footer,
+}: {
+  title: string;
+  content?: string;
+  footer?: React.ReactNode;
+}) {
+  return <StyledKindCard kind="LAB" title={title} body={content} footer={footer} />;
+}
+
+export function VerificationCard({
+  title,
+  content,
+  footer,
+}: {
+  title: string;
+  content?: string;
+  footer?: React.ReactNode;
+}) {
+  return <StyledKindCard kind="VERIFICATION" title={title} body={content} footer={footer} />;
+}
+
+export function SummaryCard({ title, content }: { title: string; content?: string }) {
+  return <StyledKindCard kind="SUMMARY" title={title} body={content} />;
+}
+
+export function FlashcardRenderer({
+  frontPrompt,
+  backAnswer,
+  cliHint,
+  flipped,
+  onFlip,
+}: {
+  frontPrompt: string;
+  backAnswer: string;
+  cliHint?: string;
+  flipped: boolean;
+  onFlip: () => void;
+}) {
+  return (
+    <motion.div
+      key={flipped ? "back" : "front"}
+      initial={{ opacity: 0.7, rotateX: 8 }}
+      animate={{ opacity: 1, rotateX: 0 }}
+      transition={{ duration: 0.22 }}
+      onClick={onFlip}
+      className="cursor-pointer rounded-2xl border border-emerald-500/35 bg-slate-900/90 p-7 min-h-[220px] flex flex-col justify-between hover:border-emerald-400/60 transition"
+    >
+      <div className="flex items-center justify-between text-[11px] font-mono uppercase text-emerald-400">
+        <span>{flipped ? "Answer & Explanation" : "Active Recall Prompt"}</span>
+        <span className="inline-flex items-center gap-1 text-slate-400">
+          <RotateCw className="w-3 h-3" /> Flip Card
+        </span>
+      </div>
+      <div className="my-4">
+        <AcademyContentRenderer content={flipped ? backAnswer : frontPrompt} />
+      </div>
+      {flipped && cliHint && (
+        <div className="rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 font-mono text-xs text-cyan-300">
+          <Code2 className="w-3.5 h-3.5 inline mr-1.5" />
+          {cliHint}
+        </div>
+      )}
+    </motion.div>
+  );
+}
+
+export function InterviewQuestionCard({
+  index,
+  seniority,
+  question,
+  idealAnswer,
+  talkingPoints,
+}: {
+  index: number;
+  seniority: string;
+  question: string;
+  idealAnswer: string;
+  talkingPoints?: string[];
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25 }}
+      className="rounded-2xl border border-violet-500/25 bg-slate-900/75 p-5 space-y-2.5"
+    >
+      <div className="flex items-center gap-2 text-[11px] font-mono text-violet-300">
+        <HelpCircle className="w-3.5 h-3.5" />
+        <span>Interview Q{index + 1} · {seniority}</span>
+      </div>
+      <h4 className="font-bold text-white text-sm">
+        <AcademyContentRenderer content={question} />
+      </h4>
+      <AcademyContentRenderer content={idealAnswer} />
+      {talkingPoints && talkingPoints.length > 0 && (
+        <ul className="space-y-1 pt-2 border-t border-slate-800/80 text-xs text-emerald-300">
+          {talkingPoints.map((pt, idx) => (
+            <li key={idx}>• {pt}</li>
+          ))}
+        </ul>
+      )}
+    </motion.div>
+  );
+}
+
+export function CheatSheetCard({
+  category,
+  title,
+  contentMarkdown,
+  iosCommands,
+}: {
+  category: string;
+  title: string;
+  contentMarkdown?: string;
+  iosCommands?: Array<Record<string, any>>;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25 }}
+      className="rounded-2xl border border-cyan-500/25 bg-slate-900/75 p-5 space-y-3"
+    >
+      <div className="flex items-center gap-1.5 text-[11px] font-mono text-cyan-300">
+        <FileSpreadsheet className="w-3.5 h-3.5" />
+        <span>{category}</span>
+      </div>
+      <h4 className="font-bold text-white text-base">{title}</h4>
+      <AcademyContentRenderer content={contentMarkdown} />
+      {iosCommands && iosCommands.length > 0 && (
+        <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 font-mono text-xs space-y-1.5">
+          {iosCommands.map((c, idx) => (
+            <div key={idx}>
+              <span className="text-emerald-300">{c.command || c.cmd}</span>{" "}
+              <span className="text-slate-400">— {c.purpose || c.description}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </motion.div>
+  );
+}
+
+export function QuizQuestionRenderer({
+  headerLabel,
+  prompt,
+  options,
+  selectedKeys,
+  multiSelect,
+  onSelectOption,
+  footer,
+}: {
+  headerLabel: string;
+  prompt: string;
+  options: Array<{ key: string; text: string }>;
+  selectedKeys: string[];
+  multiSelect: boolean;
+  onSelectOption: (key: string) => void;
+  footer?: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-4 space-y-3">
+      <div className="text-[11px] font-mono text-amber-400">
+        {headerLabel} {multiSelect ? "· Multi-Select" : "· Single Choice"}
+      </div>
+      <AcademyContentRenderer content={prompt} />
+      <div className="space-y-1.5">
+        {options.map((opt) => {
+          const active = selectedKeys.includes(opt.key);
+          return (
+            <button
+              key={opt.key}
+              type="button"
+              onClick={() => onSelectOption(opt.key)}
+              className={`w-full text-left px-3.5 py-2 rounded-lg border text-xs transition ${
+                active
+                  ? "border-emerald-500 bg-emerald-500/15 text-white"
+                  : "border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
+              }`}
+            >
+              <strong className="font-mono text-emerald-400 mr-2">{opt.key}.</strong>
+              <span className="inline-block align-middle">
+                <AcademyContentRenderer content={opt.text} />
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {footer}
+    </div>
+  );
+}
+
+export function CapstoneRenderer({
+  title,
+  meta,
+  children,
+}: {
+  title: string;
+  meta: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-2xl border border-emerald-500/35 bg-slate-900/80 p-6 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-mono text-emerald-400">
+            <Compass className="w-4 h-4" /> {meta}
+          </span>
+          <h3 className="text-xl font-extrabold text-white mt-0.5">{title}</h3>
+        </div>
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
+          <Award className="w-3.5 h-3.5" /> Capstone Assessment
+        </span>
+      </div>
+      {children}
+    </div>
+  );
+}
 
 function InteractivePacketFlowDiagram({ lessonSlug }: { lessonSlug?: string }) {
   const [step, setStep] = useState<number>(0);
@@ -314,7 +805,6 @@ export function AcademyRenderingEngine({
 
   return (
     <div className="space-y-5">
-      {/* Card Type Filter Bar */}
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/80 p-2.5">
         <button
           type="button"
@@ -347,10 +837,8 @@ export function AcademyRenderingEngine({
         })}
       </div>
 
-      {/* Interactive ReactFlow Topology & Packet Flow */}
       <InteractivePacketFlowDiagram lessonSlug={lessonSlug} />
 
-      {/* Animated Specialized Educational Cards */}
       <motion.div
         initial="hidden"
         animate="visible"
@@ -390,14 +878,8 @@ export function AcademyRenderingEngine({
 
               <h3 className="text-base md:text-lg font-bold text-white">{sec.title}</h3>
 
-              {/* Styled Markdown Body (No Raw Text Dump) */}
-              <div className="prose prose-invert prose-sm max-w-none text-slate-200 prose-headings:text-white prose-code:text-emerald-300 prose-code:bg-slate-950 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-li:marker:text-emerald-400">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                  {sec.content_markdown || ""}
-                </ReactMarkdown>
-              </div>
+              <AcademyContentRenderer content={sec.content_markdown || ""} />
 
-              {/* Expandable CLI & Diagram Examples */}
               {hasExamples && (
                 <div className="pt-2 border-t border-slate-800/80">
                   <button
@@ -448,9 +930,9 @@ export function AcademyRenderingEngine({
                             <div className="font-bold text-cyan-300">
                               {diag.title || diag.name || "Visual Architecture Note"}
                             </div>
-                            <p className="text-slate-300">
-                              {diag.description || diag.packet_flow || JSON.stringify(diag)}
-                            </p>
+                            <AcademyContentRenderer
+                              content={diag.description || diag.packet_flow || JSON.stringify(diag)}
+                            />
                           </div>
                         ))}
                       </motion.div>
