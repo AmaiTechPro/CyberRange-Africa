@@ -4,27 +4,30 @@ import React, { useMemo } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
+  buildSectionWorkspaceHref,
   DOMAIN_REGISTRY,
   normalizeDomainSlug,
   normalizeSectionKey,
   SECTION_REGISTRY,
 } from "@/lib/ccnaV2Manifest";
 import { IPv4MasteryStudio } from "@/components/academy/IPv4MasteryStudio";
+import {
+  DomainBoundaryExplorer,
+  EthernetFrameVisualizer,
+  SwitchForwardingSimulator,
+} from "@/components/academy/EthernetSwitchingSimulators";
 import { D1S6CompleteWorkbenchSuite } from "@/components/academy/D1S6IPv6Workbenches";
+import { D1S7CompleteWorkbenchSuite } from "@/components/academy/D1S7ArpIcmpWorkbenches";
+import { D1S8CompleteWorkbenchSuite } from "@/components/academy/D1S8TransportWorkbenches";
+import { D1S9CompleteWorkbenchSuite } from "@/components/academy/D1S9ProtocolsWorkbenches";
+import { D1S10CompleteWorkbenchSuite } from "@/components/academy/D1S10WirelessWorkbenches";
+import { D1S11CompleteWorkbenchSuite } from "@/components/academy/D1S11CloudVirtWorkbenches";
+import { D1S12CompleteWorkbenchSuite } from "@/components/academy/D1S12SecurityWorkbenches";
 import {
   AlertTriangle,
   ArrowLeft,
-  Award,
-  BookOpen,
   CheckCircle2,
-  ClipboardList,
-  Compass,
-  FileText,
-  HelpCircle,
-  Layers,
   ShieldCheck,
-  Terminal,
-  Wrench,
 } from "lucide-react";
 
 export default function IsolatedCcnaV2SectionPage() {
@@ -75,6 +78,8 @@ export default function IsolatedCcnaV2SectionPage() {
       </main>
     );
   }
+
+  const workspaceHref = buildSectionWorkspaceHref(section.id);
 
   return (
     <main key={section.id} className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
@@ -137,12 +142,23 @@ export default function IsolatedCcnaV2SectionPage() {
       </section>
 
       {/* Section-Scoped Simulators ONLY */}
+      {section.id === "D1-S4" && (
+        <div key="isolated-sim-d1-s4" className="space-y-4">
+          <EthernetFrameVisualizer />
+          <SwitchForwardingSimulator />
+          <DomainBoundaryExplorer />
+        </div>
+      )}
       {section.simulators.includes("IPv4MasteryStudio") && (
         <IPv4MasteryStudio key={`isolated-sim-${section.id}`} />
       )}
-      {section.id === "D1-S6" && (
-        <D1S6CompleteWorkbenchSuite key="isolated-sim-d1-s6-suite" />
-      )}
+      {section.id === "D1-S6" && <D1S6CompleteWorkbenchSuite key="isolated-sim-d1-s6-suite" />}
+      {section.id === "D1-S7" && <D1S7CompleteWorkbenchSuite key="isolated-sim-d1-s7-suite" />}
+      {section.id === "D1-S8" && <D1S8CompleteWorkbenchSuite key="isolated-sim-d1-s8-suite" />}
+      {section.id === "D1-S9" && <D1S9CompleteWorkbenchSuite key="isolated-sim-d1-s9-suite" />}
+      {section.id === "D1-S10" && <D1S10CompleteWorkbenchSuite key="isolated-sim-d1-s10-suite" />}
+      {section.id === "D1-S11" && <D1S11CompleteWorkbenchSuite key="isolated-sim-d1-s11-suite" />}
+      {section.id === "D1-S12" && <D1S12CompleteWorkbenchSuite key="isolated-sim-d1-s12-suite" />}
 
       {section.simulators.length === 0 && (
         <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 text-xs text-slate-400">
@@ -151,11 +167,11 @@ export default function IsolatedCcnaV2SectionPage() {
         </div>
       )}
 
-      {/* Link to Legacy/Active Domain Execution View for Implemented Sections */}
-      {section.status === "IMPLEMENTED" && (
+      {/* Isolated CCNA V2 Workspace CTA (Zero Legacy Route Dependencies) */}
+      {section.implemented && (
         <div className="flex justify-end">
           <Link
-            href={`/academy/domain/${domain.backendCode}?section=${section.id}`}
+            href={workspaceHref}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition"
           >
             Launch {section.id} Interactive Workspace <CheckCircle2 className="w-4 h-4" />

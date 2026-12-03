@@ -20,6 +20,8 @@ const {
   DOMAIN_REGISTRY,
   SECTION_REGISTRY,
   buildSectionHref,
+  buildSectionWorkspaceHref,
+  isolateSectionBundleStrict,
   normalizeDomainSlug,
   normalizeSectionKey,
   isolateStrictSectionResources,
@@ -56,6 +58,7 @@ const requiredRoutes = [
   "frontend/src/app/academy/ccna-v2/page.tsx",
   "frontend/src/app/academy/ccna-v2/domain/[domainSlug]/page.tsx",
   "frontend/src/app/academy/ccna-v2/domain/[domainSlug]/section/[sectionSlug]/page.tsx",
+  "frontend/src/app/academy/ccna-v2/domain/[domainSlug]/section/[sectionSlug]/workspace/page.tsx",
 ];
 
 const routeFileChecks = requiredRoutes.map((relPath) => {
@@ -73,6 +76,80 @@ for (const sec of sections) {
   const ok = href === expectedHref && parsedDom === sec.domain && parsedSec === sec.id;
   assert(ok, `Routing resolution failed for ${sec.id}: got ${href}, expected ${expectedHref}`);
 }
+
+
+// 3b. CCNA V2 Routing Migration & Zero Legacy Route Audit
+const ccnaV2Files = [
+  "frontend/src/app/academy/ccna-v2/page.tsx",
+  "frontend/src/app/academy/ccna-v2/domain/[domainSlug]/page.tsx",
+  "frontend/src/app/academy/ccna-v2/domain/[domainSlug]/section/[sectionSlug]/page.tsx",
+  "frontend/src/app/academy/ccna-v2/domain/[domainSlug]/section/[sectionSlug]/workspace/page.tsx",
+];
+let legacyRouteRefs = 0;
+for (const rel of ccnaV2Files) {
+  const code = fs.readFileSync(path.resolve(rel), "utf8");
+  const matches = code.match(/\/academy\/domain\//g) || [];
+  legacyRouteRefs += matches.length;
+  assert(matches.length === 0, `Legacy /academy/domain/ route found in ${rel}`);
+}
+
+for (const sec of sections) {
+  const wsHref = buildSectionWorkspaceHref(sec.id);
+  const expectedWs = `/academy/ccna-v2/domain/${sec.domain.toLowerCase()}/section/${sec.id.toLowerCase()}/workspace`;
+  assert(wsHref === expectedWs, `Workspace URL mismatch for ${sec.id}: got ${wsHref}, expected ${expectedWs}`);
+}
+
+// Explicit Cross-Section Isolation Regression Checks (D1-S1 vs D1-S4, D1-S5 vs D1-S4, D1-S12 vs D1-S5)
+const realisticDomain1Pool = {
+  lessons: [
+    { id: "l-s1", slug: "d1-s1-intro", title: "Intro to Networking", display_order: 1, sections: [], knowledge_checks: [{ id: "kc-s1", question_text: "S1 Q" }] },
+    { id: "l-s4", slug: "d1-s4-ethernet", title: "Ethernet Frames", display_order: 34, sections: [], knowledge_checks: [{ id: "kc-s4", question_text: "S4 Q" }] },
+    { id: "l-s5", slug: "d1-s5-ipv4", title: "IPv4 Subnetting", display_order: 50, sections: [], knowledge_checks: [{ id: "kc-s5", question_text: "S5 Q" }] },
+    { id: "l-s12", slug: "d1-s12-security", title: "Security Foundations", display_order: 120, sections: [], knowledge_checks: [{ id: "kc-s12", question_text: "S12 Q" }] },
+  ],
+  flashcards: [
+    { id: "fc-s1", slug: "d1-s1-fc1", front_prompt: "S1 FC", back_answer: "A", display_order: 1 },
+    { id: "fc-s4", slug: "d1-s4-fc1", front_prompt: "S4 FC", back_answer: "A", display_order: 101 },
+    { id: "fc-s5", slug: "d1-s5-fc1", front_prompt: "S5 FC", back_answer: "A", display_order: 201 },
+    { id: "fc-s12", slug: "d1-s12-fc1", front_prompt: "S12 FC", back_answer: "A", display_order: 301 },
+  ],
+  guided_labs: [
+    { id: "gl-s1", slug: "d1-s1-lab1", title: "S1 Lab" },
+    { id: "gl-s4", slug: "d1-s4-lab1", title: "S4 Lab" },
+    { id: "gl-s5", slug: "d1-s5-lab1", title: "S5 Lab" },
+    { id: "gl-s12", slug: "d1-s12-lab1", title: "S12 Lab" },
+  ],
+  troubleshooting_labs: [
+    { id: "tl-s1", slug: "d1-s1-ts1", title: "S1 TS" },
+    { id: "tl-s4", slug: "d1-s4-ts1", title: "S4 TS" },
+    { id: "tl-s5", slug: "d1-s5-ts1", title: "S5 TS" },
+    { id: "tl-s12", slug: "d1-s12-ts1", title: "S12 TS" },
+  ],
+  exams: [
+    { id: "ex-s1", title: "D1-S1 Section Quiz" },
+    { id: "ex-s4", title: "D1-S4 Section Quiz" },
+    { id: "ex-s5", title: "D1-S5 Section Quiz" },
+    { id: "ex-s12", title: "D1-S12 Section Quiz" },
+  ],
+  capstones: [
+    { id: "cap-s1", code: "D1-S1-CAPSTONE", title: "D1-S1 Capstone" },
+    { id: "cap-s4", code: "D1-S4-CAPSTONE", title: "D1-S4 Capstone" },
+    { id: "cap-s5", code: "D1-S5-CAPSTONE", title: "D1-S5 Capstone" },
+    { id: "cap-s12", code: "D1-S12-CAPSTONE", title: "D1-S12 Capstone" },
+  ],
+};
+
+const s1Isolated = isolateSectionBundleStrict(realisticDomain1Pool, "D1-S1");
+assert(s1Isolated.lessons.length === 1 && s1Isolated.lessons[0].id === "l-s1", "D1-S1 leaked non-S1 lessons");
+assert(!s1Isolated.simulators.includes("EthernetFrameVisualizer"), "D1-S1 leaked D1-S4 Ethernet simulator");
+
+const s5Isolated = isolateSectionBundleStrict(realisticDomain1Pool, "D1-S5");
+assert(s5Isolated.lessons.length === 1 && s5Isolated.lessons[0].id === "l-s5", "D1-S5 leaked non-S5 lessons");
+assert(s5Isolated.simulators.includes("IPv4MasteryStudio") && !s5Isolated.simulators.includes("EthernetFrameVisualizer"), "D1-S5 simulator isolation failed");
+
+const s12Isolated = isolateSectionBundleStrict(realisticDomain1Pool, "D1-S12");
+assert(s12Isolated.lessons.length === 1 && s12Isolated.lessons[0].id === "l-s12", "D1-S12 leaked non-S12 lessons");
+assert(s12Isolated.simulators.includes("D1S12CompleteWorkbenchSuite") && !s12Isolated.simulators.includes("IPv4MasteryStudio"), "D1-S12 leaked D1-S5 IPv4 simulator");
 
 // 4. Content Isolation Audit (440 items across all 55 sections)
 const syntheticPool = sections.flatMap((sec) => [

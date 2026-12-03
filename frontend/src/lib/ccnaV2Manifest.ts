@@ -150,15 +150,15 @@ const RAW_SECTION_SPECS: SectionSeedTuple[] = [
   ["D1-S1", "Introduction to Networking", "D1", "Beginner", [], ["1.1"], "3-4 Hours", 150, "Network Foundations I", [], "IMPLEMENTED"],
   ["D1-S2", "Network Components and Topologies", "D1", "Beginner", ["D1-S1"], ["1.1", "1.2"], "4-5 Hours", 175, "Topology Architect I", [], "IMPLEMENTED"],
   ["D1-S3", "OSI and TCP/IP Models", "D1", "Beginner", ["D1-S2"], ["1.3"], "4-5 Hours", 175, "Protocol Stack Analyst I", [], "IMPLEMENTED"],
-  ["D1-S4", "Ethernet Fundamentals", "D1", "Intermediate", ["D1-S3"], ["1.3", "1.4"], "5-6 Hours", 225, "Ethernet Explorer I", ["EthernetFrameVisualizer", "MacLearningSimulator"], "IMPLEMENTED"],
+  ["D1-S4", "Ethernet Fundamentals", "D1", "Intermediate", ["D1-S3"], ["1.3", "1.4"], "5-6 Hours", 225, "Ethernet Explorer I", ["EthernetFrameVisualizer", "SwitchForwardingSimulator", "DomainBoundaryExplorer"], "IMPLEMENTED"],
   ["D1-S5", "IPv4 Mastery Studio", "D1", "Beginner to Advanced", ["D1-S4"], ["1.6", "1.7", "1.8", "1.9"], "8-10 Hours", 300, "IPv4 Architect I", ["IPv4MasteryStudio"], "IMPLEMENTED"],
-  ["D1-S6", "IPv6 Mastery Studio", "D1", "Intermediate", ["D1-S5"], ["1.8", "1.9", "1.10"], "8-10 Hours", 275, "IPv6 Architect I", ["IPv6AddressExplorer", "IPv6CompressionTrainer", "IPv6ExpansionTrainer", "EUI64Generator", "NeighborDiscoveryVisualizer", "SLAACSimulator", "IPv6PacketAnalyzer", "DualStackExplorer", "IPv6RouteVisualizer"], "IMPLEMENTED"],
-  ["D1-S7", "ARP and ICMP", "D1", "Beginner", ["D1-S5"], ["1.4", "1.6"], "3-4 Hours", 150, "Neighbor Discovery Specialist", [], "IMPLEMENTED"],
-  ["D1-S8", "TCP and UDP", "D1", "Intermediate", ["D1-S3", "D1-S5"], ["1.5"], "4-5 Hours", 200, "Transport Layer Analyst", [], "IMPLEMENTED"],
-  ["D1-S9", "Common Network Protocols", "D1", "Beginner", ["D1-S8"], ["1.5", "4.0"], "3-4 Hours", 150, "Core Protocol Operator", [], "IMPLEMENTED"],
-  ["D1-S10", "Wireless Fundamentals", "D1", "Intermediate", ["D1-S2"], ["1.11"], "4-5 Hours", 175, "RF & WLAN Fundamentals", [], "IMPLEMENTED"],
-  ["D1-S11", "Virtualization and Cloud Foundations", "D1", "Intermediate", ["D1-S2"], ["1.12"], "3-4 Hours", 175, "Cloud & Virtualization Foundations", [], "IMPLEMENTED"],
-  ["D1-S12", "Network Security Foundations", "D1", "Intermediate", ["D1-S5"], ["5.1"], "4-5 Hours", 200, "Security Foundations I", [], "IMPLEMENTED"],
+  ["D1-S6", "IPv6 Mastery Studio", "D1", "Intermediate", ["D1-S5"], ["1.8", "1.9", "1.10"], "8-10 Hours", 275, "IPv6 Architect I", ["D1S6CompleteWorkbenchSuite"], "IMPLEMENTED"],
+  ["D1-S7", "ARP and ICMP", "D1", "Beginner", ["D1-S5"], ["1.4", "1.6"], "3-4 Hours", 150, "Neighbor Discovery Specialist", ["D1S7CompleteWorkbenchSuite"], "IMPLEMENTED"],
+  ["D1-S8", "TCP and UDP", "D1", "Intermediate", ["D1-S3", "D1-S5"], ["1.5"], "4-5 Hours", 200, "Transport Layer Analyst", ["D1S8CompleteWorkbenchSuite"], "IMPLEMENTED"],
+  ["D1-S9", "Common Network Protocols", "D1", "Beginner", ["D1-S8"], ["1.5", "4.0"], "3-4 Hours", 150, "Core Protocol Operator", ["D1S9CompleteWorkbenchSuite"], "IMPLEMENTED"],
+  ["D1-S10", "Wireless Fundamentals", "D1", "Intermediate", ["D1-S2"], ["1.11"], "4-5 Hours", 175, "RF & WLAN Fundamentals", ["D1S10CompleteWorkbenchSuite"], "IMPLEMENTED"],
+  ["D1-S11", "Virtualization and Cloud Foundations", "D1", "Intermediate", ["D1-S2"], ["1.12"], "3-4 Hours", 175, "Cloud & Virtualization Foundations", ["D1S11CompleteWorkbenchSuite"], "IMPLEMENTED"],
+  ["D1-S12", "Network Security Foundations", "D1", "Intermediate", ["D1-S5"], ["5.1"], "4-5 Hours", 200, "Security Foundations I", ["D1S12CompleteWorkbenchSuite"], "IMPLEMENTED"],
 
   // DOMAIN 2: NETWORK ACCESS (10 Sections)
   ["D2-S1", "Switching Fundamentals", "D2", "Beginner", ["D1-S4"], ["1.13", "2.1"], "4-5 Hours", 200, "Campus Switch Operator", [], "MANIFEST_READY"],
@@ -304,6 +304,13 @@ export function deriveSectionManifestStatus(
   return isImpl ? "LIVE" : "MANIFEST";
 }
 
+export function buildSectionWorkspaceHref(sectionId: string): string {
+  const normalized = normalizeSectionKey(sectionId) || "D1-S1";
+  const sec = SECTION_REGISTRY[normalized];
+  const domainSlug = DOMAIN_REGISTRY[sec.domain].slug;
+  return `/academy/ccna-v2/domain/${domainSlug}/section/${sec.slug}/workspace`;
+}
+
 export function buildSectionHref(sectionId: string): string {
   const normalized = normalizeSectionKey(sectionId) || "D1-S1";
   const sec = SECTION_REGISTRY[normalized];
@@ -365,6 +372,82 @@ export function isolateStrictSectionResources(
     section_quiz: filterList(rawBundle?.section_quiz || rawBundle?.quizzes),
     capstone: filterList(rawBundle?.capstone || rawBundle?.capstones),
     simulators: sectionMeta.simulators,
+    achievements: [sectionMeta.badge_reward],
+  };
+}
+
+
+export function resolveBundleItemSectionKey(
+  item: Record<string, any>,
+  bucket?: string
+): string | null {
+  const direct =
+    normalizeSectionKey(item?.section) ||
+    normalizeSectionKey(item?.section_id) ||
+    normalizeSectionKey(item?.sectionId) ||
+    normalizeSectionKey(item?.code) ||
+    normalizeSectionKey(item?.slug);
+  if (direct) return direct;
+
+  const textProbe = `${item?.slug || ""} ${item?.title || ""} ${item?.front_prompt || ""}`.toUpperCase();
+  const explicitMatch = textProbe.match(/\b(D[1-6]-S(?:1[0-2]|[1-9]))\b/);
+  if (explicitMatch) return explicitMatch[1];
+
+  const order = typeof item?.display_order === "number" ? item.display_order : null;
+  if (order !== null) {
+    if (bucket === "lessons") {
+      if (order >= 34 && order < 100) return "D1-S4";
+      if (order >= 23 && order < 34) return "D1-S3";
+      if (order >= 12 && order < 23) return "D1-S2";
+      if (order >= 1 && order < 12) return "D1-S1";
+    }
+    if (bucket === "flashcards") {
+      if (order >= 100 && order < 200) return "D1-S4";
+      if (order >= 1 && order < 100) return "D1-S1";
+    }
+  }
+  return null;
+}
+
+export function isolateSectionBundleStrict(
+  rawBundle: Record<string, any> | null | undefined,
+  sectionId: string
+) {
+  const normalized = normalizeSectionKey(sectionId) || "D1-S1";
+  const sectionMeta = SECTION_REGISTRY[normalized];
+  const domainMeta = DOMAIN_REGISTRY[sectionMeta.domain];
+
+  const filterBucket = (items: any[] | undefined, bucket: string) =>
+    (Array.isArray(items) ? items : []).filter((item) => {
+      const ver = String(item?.academyVersion || item?.version || "ccna-v2").toLowerCase();
+      if (ver !== "ccna-v2") return false;
+      const owner = resolveBundleItemSectionKey(item, bucket);
+      if (!owner) return false;
+      const ownerMeta = SECTION_REGISTRY[owner];
+      if (!ownerMeta || ownerMeta.domain !== sectionMeta.domain) return false;
+      return owner === sectionMeta.id;
+    });
+
+  const lessons = filterBucket(rawBundle?.lessons, "lessons");
+  const knowledge_checks = lessons.flatMap((l: any) =>
+    Array.isArray(l?.knowledge_checks)
+      ? l.knowledge_checks.map((kc: any) => ({ ...kc, lessonTitle: l.title, section: sectionMeta.id }))
+      : []
+  );
+
+  return {
+    section: sectionMeta,
+    domain: domainMeta,
+    lessons,
+    knowledge_checks,
+    flashcards: filterBucket(rawBundle?.flashcards, "flashcards"),
+    guided_labs: filterBucket(rawBundle?.guided_labs, "guided_labs"),
+    troubleshooting_labs: filterBucket(rawBundle?.troubleshooting_labs, "troubleshooting_labs"),
+    interview_questions: filterBucket(rawBundle?.interview_questions, "interview_questions"),
+    cheat_sheets: filterBucket(rawBundle?.cheat_sheets, "cheat_sheets"),
+    exams: filterBucket(rawBundle?.exams, "exams"),
+    capstones: filterBucket(rawBundle?.capstones || rawBundle?.capstone, "capstones"),
+    simulators: [...sectionMeta.simulators],
     achievements: [sectionMeta.badge_reward],
   };
 }

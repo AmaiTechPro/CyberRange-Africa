@@ -1,11 +1,11 @@
 # CyberRange Academy — Acceptance Suite & Architecture Audit Report
 
-- **Execution Timestamp:** 2026-12-03T11:34:52.808Z
+- **Execution Timestamp:** 2026-12-03T11:58:42.255Z
 - **Overall Gate Status:** PASS (ALL 6 AUDITS VERIFIED)
 - **Domains Verified:** 6 / 6 (Exam Weight Sum: 100%)
 - **Sections Verified:** 55 / 55
 - **Cross-Section Content Leaks:** 0
-- **Unique Simulators Verified:** 12
+- **Unique Simulators Verified:** 11
 - **Unique Section Badges Verified:** 55
 
 ## 1. Validation Summary
@@ -23,17 +23,16 @@
 | Simulator Component | Owning Section | Owning Domain | Leakage to D1-S1..D1-S3 |
 | :--- | :--- | :--- | :--- |
 | `EthernetFrameVisualizer` | `D1-S4` | `D1` | Blocked (0 leaks) |
-| `MacLearningSimulator` | `D1-S4` | `D1` | Blocked (0 leaks) |
+| `SwitchForwardingSimulator` | `D1-S4` | `D1` | Blocked (0 leaks) |
+| `DomainBoundaryExplorer` | `D1-S4` | `D1` | Blocked (0 leaks) |
 | `IPv4MasteryStudio` | `D1-S5` | `D1` | Blocked (0 leaks) |
-| `IPv6AddressExplorer` | `D1-S6` | `D1` | Blocked (0 leaks) |
-| `IPv6CompressionTrainer` | `D1-S6` | `D1` | Blocked (0 leaks) |
-| `IPv6ExpansionTrainer` | `D1-S6` | `D1` | Blocked (0 leaks) |
-| `EUI64Generator` | `D1-S6` | `D1` | Blocked (0 leaks) |
-| `NeighborDiscoveryVisualizer` | `D1-S6` | `D1` | Blocked (0 leaks) |
-| `SLAACSimulator` | `D1-S6` | `D1` | Blocked (0 leaks) |
-| `IPv6PacketAnalyzer` | `D1-S6` | `D1` | Blocked (0 leaks) |
-| `DualStackExplorer` | `D1-S6` | `D1` | Blocked (0 leaks) |
-| `IPv6RouteVisualizer` | `D1-S6` | `D1` | Blocked (0 leaks) |
+| `D1S6CompleteWorkbenchSuite` | `D1-S6` | `D1` | Blocked (0 leaks) |
+| `D1S7CompleteWorkbenchSuite` | `D1-S7` | `D1` | Blocked (0 leaks) |
+| `D1S8CompleteWorkbenchSuite` | `D1-S8` | `D1` | Blocked (0 leaks) |
+| `D1S9CompleteWorkbenchSuite` | `D1-S9` | `D1` | Blocked (0 leaks) |
+| `D1S10CompleteWorkbenchSuite` | `D1-S10` | `D1` | Blocked (0 leaks) |
+| `D1S11CompleteWorkbenchSuite` | `D1-S11` | `D1` | Blocked (0 leaks) |
+| `D1S12CompleteWorkbenchSuite` | `D1-S12` | `D1` | Blocked (0 leaks) |
 
 ## 3. Routing Consistency Audit (Next.js App Router)
 
@@ -44,6 +43,7 @@
 | `frontend/src/app/academy/ccna-v2/page.tsx` | PRESENT |
 | `frontend/src/app/academy/ccna-v2/domain/[domainSlug]/page.tsx` | PRESENT |
 | `frontend/src/app/academy/ccna-v2/domain/[domainSlug]/section/[sectionSlug]/page.tsx` | PRESENT |
+| `frontend/src/app/academy/ccna-v2/domain/[domainSlug]/section/[sectionSlug]/workspace/page.tsx` | PRESENT |
 
 ## 4. Section & Badge Ownership Matrix (All 55 Sections)
 
@@ -55,12 +55,12 @@
 | `D1-S4` | `D1` | Ethernet Fundamentals | 1.3, 1.4 | 225 | Ethernet Explorer I | IMPLEMENTED |
 | `D1-S5` | `D1` | IPv4 Mastery Studio | 1.6, 1.7, 1.8, 1.9 | 300 | IPv4 Architect I | IMPLEMENTED |
 | `D1-S6` | `D1` | IPv6 Mastery Studio | 1.8, 1.9, 1.10 | 275 | IPv6 Architect I | IMPLEMENTED |
-| `D1-S7` | `D1` | ARP and ICMP | 1.4, 1.6 | 150 | Neighbor Discovery Specialist | MANIFEST_READY |
-| `D1-S8` | `D1` | TCP and UDP | 1.5 | 200 | Transport Layer Analyst | MANIFEST_READY |
-| `D1-S9` | `D1` | Common Network Protocols | 1.5, 4.0 | 150 | Core Protocol Operator | MANIFEST_READY |
-| `D1-S10` | `D1` | Wireless Fundamentals | 1.11 | 175 | RF & WLAN Fundamentals | MANIFEST_READY |
-| `D1-S11` | `D1` | Virtualization and Cloud Foundations | 1.12 | 175 | Cloud & Virtualization Foundations | MANIFEST_READY |
-| `D1-S12` | `D1` | Network Security Foundations | 5.1 | 200 | Security Foundations I | MANIFEST_READY |
+| `D1-S7` | `D1` | ARP and ICMP | 1.4, 1.6 | 150 | Neighbor Discovery Specialist | IMPLEMENTED |
+| `D1-S8` | `D1` | TCP and UDP | 1.5 | 200 | Transport Layer Analyst | IMPLEMENTED |
+| `D1-S9` | `D1` | Common Network Protocols | 1.5, 4.0 | 150 | Core Protocol Operator | IMPLEMENTED |
+| `D1-S10` | `D1` | Wireless Fundamentals | 1.11 | 175 | RF & WLAN Fundamentals | IMPLEMENTED |
+| `D1-S11` | `D1` | Virtualization and Cloud Foundations | 1.12 | 175 | Cloud & Virtualization Foundations | IMPLEMENTED |
+| `D1-S12` | `D1` | Network Security Foundations | 5.1 | 200 | Security Foundations I | IMPLEMENTED |
 | `D2-S1` | `D2` | Switching Fundamentals | 1.13, 2.1 | 200 | Campus Switch Operator | MANIFEST_READY |
 | `D2-S2` | `D2` | VLAN Fundamentals | 2.1 | 225 | VLAN Segmenter I | MANIFEST_READY |
 | `D2-S3` | `D2` | VLAN Design | 2.1 | 225 | Enterprise VLAN Designer | MANIFEST_READY |
