@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { Award, FileDown, ExternalLink, Check, Copy, X, ShieldCheck, Share2 } from "lucide-react";
+import { Award, FileDown, ExternalLink, Check, Copy, X, ShieldCheck, Share2, Lock, Sparkles } from "lucide-react";
+import { api } from "@/lib/api";
 import { AcademyLogo } from "@/components/AcademyLogo";
 import { DirectorSignature } from "@/components/DirectorSignature";
 import { InstructorSignature } from "@/components/InstructorSignature";
@@ -22,6 +23,7 @@ export interface CertificateData {
   issuer_role: string;
   academy_name: string;
   issued_at: string;
+  is_unlocked?: boolean;
 }
 
 export function CertificateModal({
@@ -32,6 +34,26 @@ export function CertificateModal({
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
+  const isUnlocked = cert.is_unlocked !== false;
+
+  const handleUnlockCertificate = async () => {
+    setUnlocking(true);
+    try {
+      const res = await api.post("/billing/initialize", {
+        product_code: "cert_unlock",
+        currency: "KES",
+        certificate_id: cert.id,
+      });
+      if (res.data?.authorization_url) {
+        window.location.href = res.data.authorization_url;
+      }
+    } catch {
+      window.location.href = "/pricing";
+    } finally {
+      setUnlocking(false);
+    }
+  };
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const verifyUrl = `${origin}/verify/${cert.certificate_number}`;
@@ -76,25 +98,45 @@ export function CertificateModal({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => downloadCertificatePDF(cert, verifyUrl)}
-              className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition"
-            >
-              <FileDown className="w-3.5 h-3.5" /> Download PDF
-            </button>
-            <button
-              onClick={handleLinkedInShare}
-              className="px-3.5 py-1.5 rounded-lg bg-[#0A66C2] hover:bg-[#004182] text-white font-semibold text-xs flex items-center gap-1.5 transition"
-            >
-              <Share2 className="w-3.5 h-3.5" /> Add to LinkedIn
-            </button>
-            <button
-              onClick={handleCopyLink}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold text-xs flex items-center gap-1.5 transition"
-            >
-              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              {copied ? "Copied!" : "Copy Verify URL"}
-            </button>
+            {isUnlocked ? (
+              <>
+                <button
+                  onClick={() => downloadCertificatePDF(cert, verifyUrl)}
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition"
+                >
+                  <FileDown className="w-3.5 h-3.5" /> Download PDF
+                </button>
+                <button
+                  onClick={handleLinkedInShare}
+                  className="px-3.5 py-1.5 rounded-lg bg-[#0A66C2] hover:bg-[#004182] text-white font-semibold text-xs flex items-center gap-1.5 transition"
+                >
+                  <Share2 className="w-3.5 h-3.5" /> Add to LinkedIn
+                </button>
+                <button
+                  onClick={handleCopyLink}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold text-xs flex items-center gap-1.5 transition"
+                >
+                  {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? "Copied!" : "Copy Verify URL"}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={handleUnlockCertificate}
+                  disabled={unlocking}
+                  className="px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition"
+                >
+                  <Lock className="w-3.5 h-3.5" /> {unlocking ? "Preparing Checkout..." : "Unlock Official PDF — KES 450 ($4)"}
+                </button>
+                <a
+                  href="/pricing"
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30 font-semibold text-xs flex items-center gap-1.5 transition"
+                >
+                  <Sparkles className="w-3.5 h-3.5" /> Go Pro (All Certs)
+                </a>
+              </>
+            )}
             <button
               onClick={onClose}
               className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"

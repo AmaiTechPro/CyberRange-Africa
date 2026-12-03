@@ -82,6 +82,7 @@ def serialize_certificate(cert: Certificate) -> dict:
         "issuer_name": cert.issuer_name,
         "issuer_role": cert.issuer_role,
         "academy_name": cert.academy_name,
+        "is_unlocked": bool(getattr(cert, "is_unlocked", False)),
         "issued_at": cert.issued_at.isoformat() if cert.issued_at else None,
     }
 
@@ -136,6 +137,7 @@ async def issue_certificate_for_completion(
         issuer_name=settings.ACADEMY_ISSUER_NAME,
         issuer_role=settings.ACADEMY_ISSUER_ROLE,
         academy_name=settings.ACADEMY_NAME,
+        is_unlocked=(getattr(user, "plan_tier", "explorer") in ("pro_monthly", "pro_quarterly", "cohort_seat") or user.role.value in ("admin", "instructor")),
         issued_at=datetime.utcnow(),
     )
     db.add(cert)

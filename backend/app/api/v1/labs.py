@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.services.lab_orchestrator import orchestrator
 from app.services.grading_engine import grading_engine
 from app.api.v1.certificates import issue_certificate_for_completion, serialize_certificate
+from app.api.v1.billing import get_user_compute_usage
 
 router = APIRouter(prefix="/labs", tags=["Labs & Orchestration"])
 
@@ -126,6 +127,14 @@ async def start_lab_session(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user)
 ):
+    # 0. Enforce monthly container compute quota for non-staff learners
+    usage = await get_user_compute_usage(db, user)
+    if not usage["is_unlimited"] and usage["remaining_minutes"] <= 0:
+        raise HTTPException(
+            status_code=402,
+            detail=f"Monthly lab compute quota exhausted ({usage['used_minutes']}/{usage['quota_minutes']} mins used on {usage['tier_name']}). Upgrade to a Track Pass or CyberRange Pro at /pricing to launch more topologies.",
+        )
+
     alive_sessions = await _reconcile_user_sessions(db, user.id)
 
     # 1. If the student already has a live session for THIS exact lab, resume it immediately

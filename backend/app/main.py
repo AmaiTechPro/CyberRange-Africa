@@ -106,6 +106,11 @@ async def lifespan(app: FastAPI):
         await conn.execute(text("ALTER TABLE certificates ADD COLUMN IF NOT EXISTS instructor_name VARCHAR(150) NOT NULL DEFAULT 'Brian David Amai'"))
         await conn.execute(text("ALTER TABLE certificates ADD COLUMN IF NOT EXISTS instructor_role VARCHAR(150) NOT NULL DEFAULT 'Lead Instructor'"))
         await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS requested_tracks JSON NOT NULL DEFAULT '[]'::json"))
+        await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_tier VARCHAR(32) NOT NULL DEFAULT 'explorer'"))
+        await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_expires_at TIMESTAMP"))
+        await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS unlocked_tracks JSON NOT NULL DEFAULT '[]'::json"))
+        await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_compute_minutes INTEGER NOT NULL DEFAULT 0"))
+        await conn.execute(text("ALTER TABLE certificates ADD COLUMN IF NOT EXISTS is_unlocked BOOLEAN NOT NULL DEFAULT FALSE"))
 
     async with AsyncSessionLocal() as track_db:
         existing_track = (await track_db.execute(select(AcademicTrack))).scalars().first()
@@ -187,6 +192,7 @@ app.include_router(labs.router, prefix=settings.API_V1_STR)
 app.include_router(analytics.router, prefix=settings.API_V1_STR)
 app.include_router(admin.router, prefix=settings.API_V1_STR)
 app.include_router(certificates.router, prefix=settings.API_V1_STR)
+app.include_router(billing.router, prefix=settings.API_V1_STR)
 app.include_router(academy.router, prefix=settings.API_V1_STR)
 app.include_router(terminal.router)
 

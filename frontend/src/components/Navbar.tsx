@@ -156,6 +156,16 @@ function NavbarContent() {
               >
                 Credentials
               </Link>
+              <Link
+                href="/pricing"
+                className={`px-2.5 py-1.5 rounded-md transition ${
+                  pathname === "/pricing"
+                    ? "bg-amber-500/15 text-amber-300 font-semibold"
+                    : "text-amber-400/90 hover:text-amber-300"
+                }`}
+              >
+                Plans &amp; Pricing
+              </Link>
             </nav>
           )}
         </div>

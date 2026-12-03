@@ -1,0 +1,369 @@
+import hashlib
+import hmac
+import secrets
+from datetime import datetime, timedelta
+from typing import Optional
+from uuid import UUID
+
+import httpx
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from pydantic import BaseModel
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.security import get_current_user
+from app.db.session import get_db
+from app.models.domain import (
+    AuditLog,
+    Certificate,
+    LabSession,
+    PaymentTransaction,
+    User,
+    UserRole,
+)
+
+router = APIRouter(prefix="/billing", tags=["Billing & Monetization"])
+
+PLAN_CATALOG = {
+    "explorer": {
+        "code": "explorer",
+        "name": "Explorer (Free)",
+        "billing_type": "free",
+        "kes": 0,
+        "usd": 0,
+        "monthly_compute_minutes": 120,
+        "highlights": [
+            "2 hours/month of live lab container compute",
+            "Introductory modules across all Academic Tracks",
+            "Leaderboard XP & watermarked certificate preview",
+        ],
+    },
+    "cert_unlock": {
+        "code": "cert_unlock",
+        "name": "Single Certificate Unlock",
+        "billing_type": "one_time",
+        "kes": 450,
+        "usd": 4,
+        "monthly_compute_minutes": 0,
+        "highlights": [
+            "Unlocks 1 earned Lab or Course Certificate permanently",
+            "Official high-res PDF download with calligraphic signatures",
+            "Permanent public /verify/{id} credential URL & LinkedIn badge",
+        ],
+    },
+    "track_pass": {
+        "code": "track_pass",
+        "name": "Academic Track Pass (60 Days)",
+        "billing_type": "one_time",
+        "kes": 1800,
+        "usd": 15,
+        "monthly_compute_minutes": 900,
+        "highlights": [
+            "15 hours of dedicated lab container compute (60-day window)",
+            "Full access to 1 chosen Academic Track & all labs",
+            "All Lab & Master Course PDF Certificates unlocked for that track",
+        ],
+    },
+    "pro_monthly": {
+        "code": "pro_monthly",
+        "name": "CyberRange Pro (Monthly)",
+        "billing_type": "recurring_monthly",
+        "kes": 2500,
+        "usd": 20,
+        "monthly_compute_minutes": 3600,
+        "highlights": [
+            "60 hours/month of container compute across ALL Academic Tracks",
+            "Multi-node topologies, Troubleshooting & Capstone Labs",
+            "Unlimited PDF Certificates + Lead Instructor review",
+        ],
+    },
+    "pro_quarterly": {
+        "code": "pro_quarterly",
+        "name": "CyberRange Pro (3-Month Sprint)",
+        "billing_type": "recurring_quarterly",
+        "kes": 6500,
+        "usd": 52,
+        "monthly_compute_minutes": 3600,
+        "highlights": [
+            "Save 13% — 60 hours/month compute for 90 days",
+            "All Academic Tracks, Capstone Labs & Priority Container Queue",
+            "Unlimited PDF Certificates + Lead Instructor sign-off",
+        ],
+    },
+    "cohort_seat": {
+        "code": "cohort_seat",
+        "name": "University / Bootcamp Cohort Seat",
+        "billing_type": "recurring_monthly",
+        "kes": 1500,
+        "usd": 12,
+        "monthly_compute_minutes": 3600,
+        "highlights": [
+            "60 hours/month compute + scheduled cohort exam windows",
+            "Dedicated Instructor Console grading & bulk verification",
+            "Institutional credential badge & cohort analytics",
+        ],
+    },
+}
+
+
+def get_effective_tier(user: User) -> str:
+    if user.role in (UserRole.ADMIN, UserRole.INSTRUCTOR):
+        return "pro_monthly"
+    tier = getattr(user, "plan_tier", "explorer") or "explorer"
+    expires = getattr(user, "plan_expires_at", None)
+    if tier not in ("explorer",) and expires and expires < datetime.utcnow():
+        return "explorer"
+    return tier
+
+
+async def get_user_compute_usage(db: AsyncSession, user: User) -> dict:
+    tier = get_effective_tier(user)
+    base_quota = PLAN_CATALOG.get(tier, PLAN_CATALOG["explorer"])["monthly_compute_minutes"]
+    bonus = int(getattr(user, "bonus_compute_minutes", 0) or 0)
+    total_quota = base_quota + bonus
+
+    month_start = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    res = await db.execute(
+        select(LabSession).where(
+            LabSession.user_id == user.id,
+            LabSession.started_at >= month_start,
+        )
+    )
+    sessions = res.scalars().all()
+    now = datetime.utcnow()
+    used_mins = 0.0
+    for s in sessions:
+        end_t = s.terminated_at or now
+        if s.started_at and end_t > s.started_at:
+            used_mins += min((end_t - s.started_at).total_seconds() / 60.0, 240.0)
+
+    used_rounded = round(used_mins, 1)
+    remaining = max(0.0, round(total_quota - used_rounded, 1))
+    return {
+        "effective_tier": tier,
+        "tier_name": PLAN_CATALOG.get(tier, PLAN_CATALOG["explorer"])["name"],
+        "plan_expires_at": user.plan_expires_at.isoformat() if getattr(user, "plan_expires_at", None) else None,
+        "unlocked_tracks": list(getattr(user, "unlocked_tracks", None) or []),
+        "used_minutes": used_rounded,
+        "quota_minutes": total_quota,
+        "remaining_minutes": remaining,
+        "is_unlimited": user.role in (UserRole.ADMIN, UserRole.INSTRUCTOR),
+    }
+
+
+class CheckoutInitRequest(BaseModel):
+    product_code: str
+    currency: str = "KES"  # KES or USD
+    certificate_id: Optional[UUID] = None
+    track_slug: Optional[str] = None
+
+
+async def _fulfill_transaction(db: AsyncSession, tx: PaymentTransaction, gateway_payload: dict) -> None:
+    if tx.status == "success":
+        return
+    tx.status = "success"
+    tx.paid_at = datetime.utcnow()
+    tx.gateway_response = gateway_payload
+
+    user = (await db.execute(select(User).where(User.id == tx.user_id))).scalar_one_or_none()
+    if not user:
+        return
+
+    now = datetime.utcnow()
+    if tx.product_code == "cert_unlock" and tx.target_certificate_id:
+        await db.execute(
+            update(Certificate)
+            .where(Certificate.id == tx.target_certificate_id, Certificate.user_id == user.id)
+            .values(is_unlocked=True)
+        )
+    elif tx.product_code == "track_pass":
+        tracks = list(user.unlocked_tracks or [])
+        if tx.target_track_slug and tx.target_track_slug not in tracks:
+            tracks.append(tx.target_track_slug)
+        user.unlocked_tracks = tracks
+        if user.plan_tier == "explorer":
+            user.plan_tier = "track_pass"
+        base_exp = user.plan_expires_at if (user.plan_expires_at and user.plan_expires_at > now) else now
+        user.plan_expires_at = base_exp + timedelta(days=60)
+        user.bonus_compute_minutes = int(user.bonus_compute_minutes or 0) + 900
+        # Unlock certificates in this track
+        stmt = update(Certificate).where(Certificate.user_id == user.id)
+        if tx.target_track_slug:
+            stmt = stmt.where(Certificate.category == tx.target_track_slug)
+        await db.execute(stmt.values(is_unlocked=True))
+    elif tx.product_code in ("pro_monthly", "pro_quarterly", "cohort_seat"):
+        days = 90 if tx.product_code == "pro_quarterly" else 30
+        user.plan_tier = tx.product_code
+        base_exp = user.plan_expires_at if (user.plan_expires_at and user.plan_expires_at > now) else now
+        user.plan_expires_at = base_exp + timedelta(days=days)
+        # Unlock all user certificates under Pro/Cohort
+        await db.execute(
+            update(Certificate).where(Certificate.user_id == user.id).values(is_unlocked=True)
+        )
+
+    db.add(
+        AuditLog(
+            user_id=user.id,
+            action="BILLING_PAYMENT_CONFIRMED",
+            resource=f"tx:{tx.reference}",
+            metadata_json={
+                "product_code": tx.product_code,
+                "currency": tx.currency,
+                "amount_minor": tx.amount_minor,
+            },
+        )
+    )
+
+
+@router.get("/plans")
+async def list_billing_plans(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    entitlement = await get_user_compute_usage(db, user)
+    return {
+        "plans": list(PLAN_CATALOG.values()),
+        "entitlement": entitlement,
+        "paystack_configured": bool(settings.PAYSTACK_SECRET_KEY),
+    }
+
+
+@router.post("/initialize")
+async def initialize_checkout(
+    payload: CheckoutInitRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    product = PLAN_CATALOG.get(payload.product_code)
+    if not product or payload.product_code == "explorer":
+        raise HTTPException(status_code=400, detail="Invalid purchasable product selected.")
+
+    curr = payload.currency.upper()
+    if curr not in ("KES", "USD"):
+        curr = "KES"
+
+    major_amount = product["kes"] if curr == "KES" else product["usd"]
+    amount_minor = int(major_amount * 100)
+    reference = f"CR-{datetime.utcnow().strftime('%Y%m%d')}-{secrets.token_hex(5).upper()}"
+
+    tx = PaymentTransaction(
+        reference=reference,
+        user_id=user.id,
+        product_code=payload.product_code,
+        currency=curr,
+        amount_minor=amount_minor,
+        target_certificate_id=payload.certificate_id,
+        target_track_slug=payload.track_slug,
+        status="pending",
+    )
+    db.add(tx)
+    await db.commit()
+
+    origin = request.headers.get("origin") or settings.FRONTEND_PUBLIC_URL
+    callback_url = f"{origin}/pricing?reference={reference}"
+
+    # Live Paystack Checkout when secret key is configured
+    if settings.PAYSTACK_SECRET_KEY:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(
+                "https://api.paystack.co/transaction/initialize",
+                headers={
+                    "Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "email": user.email,
+                    "amount": amount_minor,
+                    "currency": curr,
+                    "reference": reference,
+                    "callback_url": callback_url,
+                    "metadata": {
+                        "user_id": str(user.id),
+                        "product_code": payload.product_code,
+                        "certificate_id": str(payload.certificate_id) if payload.certificate_id else None,
+                        "track_slug": payload.track_slug,
+                    },
+                },
+            )
+            data = resp.json()
+            if not resp.is_success or not data.get("status"):
+                raise HTTPException(status_code=502, detail=data.get("message", "Paystack initialization failed."))
+            return {
+                "mode": "live_paystack",
+                "reference": reference,
+                "authorization_url": data["data"]["authorization_url"],
+            }
+
+    # Sandbox / Instant Activation Mode when PAYSTACK_SECRET_KEY is not yet set in .env
+    await _fulfill_transaction(db, tx, {"mode": "sandbox_instant_activation", "note": "PAYSTACK_SECRET_KEY not set"})
+    await db.commit()
+    return {
+        "mode": "sandbox_instant",
+        "reference": reference,
+        "authorization_url": callback_url,
+        "message": f"{product['name']} activated immediately (Sandbox mode — add PAYSTACK_SECRET_KEY in .env for live M-Pesa/Card checkout).",
+    }
+
+
+@router.get("/verify/{reference}")
+async def verify_payment_reference(
+    reference: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    tx = (
+        await db.execute(
+            select(PaymentTransaction).where(
+                PaymentTransaction.reference == reference,
+                PaymentTransaction.user_id == user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not tx:
+        raise HTTPException(status_code=404, detail="Transaction reference not found.")
+
+    if tx.status == "success":
+        return {"status": "success", "product_code": tx.product_code, "reference": tx.reference}
+
+    if settings.PAYSTACK_SECRET_KEY:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(
+                f"https://api.paystack.co/transaction/verify/{reference}",
+                headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
+            )
+            body = resp.json()
+            if resp.is_success and body.get("data", {}).get("status") == "success":
+                await _fulfill_transaction(db, tx, body.get("data", {}))
+                await db.commit()
+                return {"status": "success", "product_code": tx.product_code, "reference": tx.reference}
+
+    return {"status": tx.status, "product_code": tx.product_code, "reference": tx.reference}
+
+
+@router.post("/webhook")
+async def paystack_webhook(
+    request: Request,
+    x_paystack_signature: Optional[str] = Header(default=None),
+    db: AsyncSession = Depends(get_db),
+):
+    raw_body = await request.body()
+    if settings.PAYSTACK_SECRET_KEY:
+        computed = hmac.new(
+            settings.PAYSTACK_SECRET_KEY.encode("utf-8"),
+            raw_body,
+            hashlib.sha512,
+        ).hexdigest()
+        if not x_paystack_signature or not hmac.compare_digest(computed, x_paystack_signature):
+            raise HTTPException(status_code=401, detail="Invalid Paystack webhook signature.")
+
+    event = await request.json()
+    if event.get("event") == "charge.success":
+        ref = event.get("data", {}).get("reference")
+        if ref:
+            tx = (await db.execute(select(PaymentTransaction).where(PaymentTransaction.reference == ref))).scalar_one_or_none()
+            if tx:
+                await _fulfill_transaction(db, tx, event.get("data", {}))
+                await db.commit()
+    return {"received": True}

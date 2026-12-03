@@ -43,6 +43,10 @@ class User(Base):
     instructor_bio = Column(Text, nullable=True)
     requested_tracks = Column(JSON, default=list, nullable=False)
     xp_points = Column(Integer, default=0, nullable=False)
+    plan_tier = Column(String(32), default="explorer", nullable=False)
+    plan_expires_at = Column(DateTime, nullable=True)
+    unlocked_tracks = Column(JSON, default=list, nullable=False)
+    bonus_compute_minutes = Column(Integer, default=0, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     sessions = relationship("LabSession", back_populates="user")
@@ -151,6 +155,7 @@ class Certificate(Base):
     issuer_name = Column(String(150), default="Office of the Academic Director", nullable=False)
     issuer_role = Column(String(150), default="CyberRange Learning Center", nullable=False)
     academy_name = Column(String(150), default="CyberRange Learning Center", nullable=False)
+    is_unlocked = Column(Boolean, default=False, nullable=False)
     issued_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     user = relationship("User", back_populates="certificates")
@@ -268,3 +273,21 @@ class TrackInstructorAssignment(Base):
     track_slug = Column(String(120), ForeignKey("academic_tracks.slug"), nullable=False, index=True)
     instructor_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class PaymentTransaction(Base):
+    __tablename__ = "payment_transactions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    reference = Column(String(100), unique=True, index=True, nullable=False)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+    product_code = Column(String(64), nullable=False)  # cert_unlock, track_pass, pro_monthly, pro_quarterly, cohort_seat
+    currency = Column(String(8), default="KES", nullable=False)
+    amount_minor = Column(Integer, nullable=False)  # Amount in kobo/cents (e.g., 45000 = KES 450.00)
+    target_certificate_id = Column(UUID(as_uuid=True), nullable=True)
+    target_track_slug = Column(String(120), nullable=True)
+    instructor_id = Column(UUID(as_uuid=True), nullable=True)
+    status = Column(String(32), default="pending", nullable=False)  # pending, success, failed
+    gateway_response = Column(JSON, default=dict, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    paid_at = Column(DateTime, nullable=True)

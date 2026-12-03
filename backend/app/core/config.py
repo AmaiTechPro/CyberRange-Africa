@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     LAB_RUNTIME: str = "runc"  # Set to "runsc" (gVisor) in hardened production
     MAX_CONCURRENT_LABS_PER_USER: int = 2
     INACTIVITY_TIMEOUT_SECONDS: int = 1800
+    PAYSTACK_SECRET_KEY: str = ""
+    PAYSTACK_PUBLIC_KEY: str = ""
+    FRONTEND_PUBLIC_URL: str = "http://172.198.71.134"
 
     class Config:
         env_file = ".env"
