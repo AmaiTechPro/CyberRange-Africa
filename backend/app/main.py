@@ -10,7 +10,7 @@ from sqlalchemy import select, text
 from app.core.config import settings
 from app.db.session import AsyncSessionLocal, engine
 from app.models.domain import Base, LabTemplate, LabCategory, Badge, AcademicTrack, AcademyCourse
-from app.api.v1 import auth, labs, terminal, analytics, admin, certificates, academy
+from app.api.v1 import auth, labs, terminal, analytics, admin, certificates, academy, billing
 from app.services.reaper import container_reaper_loop
 
 async def seed_initial_labs():
