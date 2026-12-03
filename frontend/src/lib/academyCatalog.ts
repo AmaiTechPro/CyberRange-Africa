@@ -182,3 +182,18 @@ export const ACADEMY_TRACKS: CurriculumTrack[] = [
     ],
   },
 ];
+
+export const ACADEMY_EVOLUTION_MANDATE = {
+  reviewScope: [
+    "previous_academy_content",
+    "academy_ui_components",
+    "academy_dashboards",
+    "readiness_analytics",
+    "lab_systems",
+    "rendering_systems",
+    "assessment_systems",
+    "troubleshooting_systems",
+  ],
+  requiresDualImprovement: ["content_library", "academy_platform"] as const,
+  policyDocPath: "docs/ACADEMY_EVOLUTION_REQUIREMENT.md",
+} as const;
