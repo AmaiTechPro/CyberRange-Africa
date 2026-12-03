@@ -1,14 +1,16 @@
 // frontend/src/app/dashboard/admin/page.tsx
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { DOMAIN_REGISTRY, SECTION_REGISTRY } from "@/lib/ccnaV2Manifest";
 
-export default function AdminDashboard() {
+function AdminDashboardContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const activeTab = (searchParams?.get("tab") || "overview") as "overview" | "faculty" | "catalog" | "audit";
   const [data, setData] = useState<any>(null);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [terminatingId, setTerminatingId] = useState<string | null>(null);
@@ -240,6 +242,8 @@ export default function AdminDashboard() {
         </div>
       )}
 
+      {activeTab === "overview" && (
+      <>
       {/* Azure Student Credit Ledger: Original vs Used vs Remaining */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
         <div className="flex flex-wrap justify-between items-center gap-4">
@@ -320,6 +324,10 @@ export default function AdminDashboard() {
         </div>
       </div>
 
+      </>
+      )}
+
+      {activeTab === "faculty" && (
       {/* Instructor Verification, Track Allocation & De-approval */}
       <div className="bg-slate-900 border border-amber-500/30 rounded-2xl p-6 space-y-5">
         <div className="flex flex-wrap justify-between items-center gap-3">
@@ -476,6 +484,9 @@ export default function AdminDashboard() {
         </div>
       </div>
 
+      )}
+
+      {activeTab === "catalog" && (
       {/* Academic Track & Course Catalog Builder + Course Faculty Mapping */}
       <div className="bg-slate-900 border border-emerald-500/30 rounded-2xl p-6 space-y-5">
         <div>
@@ -612,6 +623,10 @@ export default function AdminDashboard() {
         </div>
       </div>
 
+      )}
+
+      {(activeTab === "overview" || activeTab === "audit") && (
+      <>
       {/* Live Ephemeral Lab Sessions */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
         <div className="flex justify-between items-center mb-4">
@@ -727,6 +742,16 @@ export default function AdminDashboard() {
           ))}
         </div>
       </div>
+      </>
+      )}
     </div>
+  );
+}
+
+export default function AdminDashboard() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-slate-950 text-slate-300 p-8">Loading Governance Console...</div>}>
+      <AdminDashboardContent />
+    </Suspense>
   );
 }
