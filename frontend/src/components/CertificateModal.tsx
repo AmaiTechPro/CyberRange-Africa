@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Award, FileDown, ExternalLink, Check, Copy, X, ShieldCheck, Share2 } from "lucide-react";
 import { AcademyLogo } from "@/components/AcademyLogo";
 import { DirectorSignature } from "@/components/DirectorSignature";
+import { InstructorSignature } from "@/components/InstructorSignature";
 import { downloadCertificatePDF } from "@/lib/pdfGenerator";
 
 export interface CertificateData {
@@ -139,10 +140,11 @@ export function CertificateModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 items-end pt-6 border-t border-slate-800/80 text-left">
                 <div>
-                  <div className="font-serif italic text-lg text-slate-200 pb-1 border-b border-emerald-500/60 inline-block pr-6">
-                    {cert.instructor_name || "Brian David Amai"}
-                  </div>
-                  <div className="text-sm font-bold text-white mt-1.5">{cert.instructor_name || "Brian David Amai"}</div>
+                  <InstructorSignature
+                    name={cert.instructor_name || "Prof. Brian David Amai"}
+                    className="h-12 w-48 mb-1 text-slate-100"
+                  />
+                  <div className="text-sm font-bold text-white">{cert.instructor_name || "Prof. Brian David Amai"}</div>
                   <div className="text-xs text-emerald-400 font-medium">{cert.instructor_role || "Lead Instructor"}</div>
                   <div className="mt-2 font-mono text-[10px] text-slate-400">
                     Issued {formattedDate} · ID: <span className="text-emerald-400">{cert.certificate_number}</span>

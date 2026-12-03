@@ -88,6 +88,66 @@ function drawDirectorSignature(
   doc.line(px(20), py(75), px(198), py(74));
 }
 
+function drawInstructorSignature(
+  doc: jsPDF,
+  leftX: number,
+  baseY: number,
+  instructorName: string,
+  inkRgb: [number, number, number] = [248, 250, 252],
+  accentRgb: [number, number, number] = [16, 185, 129]
+) {
+  let h = 2166136261;
+  for (let i = 0; i < instructorName.length; i++) {
+    h ^= instructorName.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  let s = h >>> 0;
+  const parts = instructorName.trim().split(/\s+/);
+
+  doc.setDrawColor(inkRgb[0], inkRgb[1], inkRgb[2]);
+  doc.setLineWidth(0.65);
+  doc.setLineCap("round");
+  doc.setLineJoin("round");
+
+  let x = leftX + 2;
+  const lineY = baseY - 3.2;
+
+  parts.forEach((word, wIdx) => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    const capH = 5.5 + (s % 3);
+    const capW = 3.2 + ((s >> 4) % 2);
+    doc.lines(
+      [
+        [-0.8, -capH, capW, -capH - 0.8, capW * 0.65, -capH * 0.45],
+        [-capW * 0.45, capH * 0.2, capW * 0.4, capH * 0.25, capW * 0.35, capH * 0.45],
+      ],
+      x,
+      lineY,
+      [1, 1],
+      "S"
+    );
+    x += capW + 1.0;
+
+    const steps = Math.min(Math.max(word.length - 1, 2), 6);
+    for (let i = 0; i < steps; i++) {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      const isAsc = (word.charCodeAt(i + 1) || 97) % 5 === 0;
+      const peak = isAsc ? -(4.8 + (s % 2)) : -(2.2 + (s % 2));
+      const dx = 1.9 + ((s >> 3) % 1.2);
+      if (x + dx > leftX + 54) break;
+      doc.lines([[dx * 0.35, peak, dx * 0.7, peak - 0.4, dx, 0]], x, lineY, [1, 1], "S");
+      x += dx;
+    }
+    if (wIdx < parts.length - 1 && x < leftX + 48) x += 1.8;
+  });
+
+  const endX = Math.min(x + 4.5, leftX + 56);
+  doc.lines([[2.2, -1.6, 4.5, -2.2]], Math.max(x - 2, leftX + 10), lineY + 0.8, [1, 1], "S");
+  doc.setDrawColor(accentRgb[0], accentRgb[1], accentRgb[2]);
+  doc.setLineWidth(0.48);
+  doc.line(leftX, baseY, Math.max(endX, leftX + 46), baseY);
+}
+
 export function downloadCertificatePDF(cert: CertificateData, verifyUrl: string) {
   const doc = new jsPDF({
     orientation: "landscape",
@@ -221,16 +281,10 @@ export function downloadCertificatePDF(cert: CertificateData, verifyUrl: string)
 
   // Bottom-Left: Lead Instructor Sign-Off
   const leftMargin = 26;
-  const instructorName = cert.instructor_name || "Brian David Amai";
+  const instructorName = cert.instructor_name || "Prof. Brian David Amai";
   const instructorRole = cert.instructor_role || "Lead Instructor";
 
-  doc.setDrawColor(16, 185, 129);
-  doc.setLineWidth(0.45);
-  doc.line(leftMargin, 163.5, leftMargin + 58, 163.5);
-  doc.setTextColor(148, 163, 184);
-  doc.setFont("times", "italic");
-  doc.setFontSize(10);
-  doc.text(instructorName, leftMargin, 161.5, { align: "left" });
+  drawInstructorSignature(doc, leftMargin, 163.5, instructorName);
 
   doc.setTextColor(248, 250, 252);
   doc.setFont("helvetica", "bold");

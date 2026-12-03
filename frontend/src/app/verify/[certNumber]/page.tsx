@@ -87,7 +87,7 @@ export default function PublicCertificateVerifyPage() {
                     <UserCheck className="w-3.5 h-3.5 text-emerald-400" /> Dual Institutional Sign-Off
                   </div>
                   <div className="font-bold text-sm text-white">
-                    {cert.instructor_name || "Brian David Amai"}
+                    {cert.instructor_name || "Prof. Brian David Amai"}
                   </div>
                   <div className="text-xs text-emerald-400 mb-1.5">
                     {cert.instructor_role || "Lead Instructor"}

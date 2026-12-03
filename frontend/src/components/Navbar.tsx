@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { AcademyLogo } from "@/components/AcademyLogo";
 
@@ -13,9 +13,10 @@ interface UserProfile {
   xp_points: number;
 }
 
-export default function Navbar() {
+function NavbarContent() {
   const pathname = usePathname();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [user, setUser] = useState<UserProfile | null>(null);
 
   const isPublicPage = pathname === "/" || pathname === "/login" || pathname === "/register" || pathname?.startsWith("/verify");
@@ -41,9 +42,10 @@ export default function Navbar() {
   const role = (user?.role || "").toLowerCase();
   const isAdmin = role === "admin";
   const isInstructor = role === "instructor";
+  const activeAdminTab = searchParams?.get("tab") || "overview";
 
   const dashboardHref = isAdmin
-    ? "/dashboard/admin"
+    ? "/dashboard/admin?tab=overview"
     : isInstructor
     ? "/dashboard/instructor"
     : "/dashboard/student";
@@ -55,11 +57,18 @@ export default function Navbar() {
     router.push("/login");
   };
 
+  const adminTabs = [
+    { key: "overview", label: "Control Plane" },
+    { key: "faculty", label: "Faculty & Tracks" },
+    { key: "catalog", label: "Course Catalog" },
+    { key: "audit", label: "Security Audit" },
+  ];
+
   return (
     <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
         <div className="flex items-center gap-6">
-          <Link href={isAdmin ? "/dashboard/admin" : "/academy"} className="flex items-center gap-2 font-bold text-slate-100">
+          <Link href={isAdmin ? "/dashboard/admin?tab=overview" : "/academy"} className="flex items-center gap-2 font-bold text-slate-100">
             <AcademyLogo size={30} />
             <span className="tracking-tight">
               CyberRange <span className="text-emerald-400">{isAdmin ? "Governance" : "Learning Center"}</span>
@@ -68,30 +77,22 @@ export default function Navbar() {
 
           {isAdmin ? (
             <nav className="hidden md:flex items-center gap-2 text-xs">
-              <Link
-                href="/dashboard/admin"
-                className="px-2.5 py-1.5 rounded-md bg-emerald-500/15 text-emerald-400 font-semibold transition"
-              >
-                Control Plane
-              </Link>
-              <Link
-                href="/dashboard/admin#faculty-governance"
-                className="px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white transition"
-              >
-                Faculty &amp; Tracks
-              </Link>
-              <Link
-                href="/dashboard/admin#catalog-builder"
-                className="px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white transition"
-              >
-                Course Catalog
-              </Link>
-              <Link
-                href="/dashboard/admin#security-audit"
-                className="px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white transition"
-              >
-                Security Audit
-              </Link>
+              {adminTabs.map((t) => {
+                const isActive = pathname === "/dashboard/admin" && activeAdminTab === t.key;
+                return (
+                  <Link
+                    key={t.key}
+                    href={`/dashboard/admin?tab=${t.key}`}
+                    className={`px-2.5 py-1.5 rounded-md transition ${
+                      isActive
+                        ? "bg-emerald-500/15 text-emerald-400 font-semibold"
+                        : "text-slate-300 hover:text-white"
+                    }`}
+                  >
+                    {t.label}
+                  </Link>
+                );
+              })}
             </nav>
           ) : (
             <nav className="hidden md:flex items-center gap-2 text-xs">
@@ -177,5 +178,13 @@ export default function Navbar() {
         </div>
       </div>
     </header>
+  );
+}
+
+export default function Navbar() {
+  return (
+    <Suspense fallback={<header className="sticky top-0 z-40 h-14 border-b border-slate-800 bg-slate-950/90" />}>
+      <NavbarContent />
+    </Suspense>
   );
 }

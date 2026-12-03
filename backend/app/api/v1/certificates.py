@@ -16,7 +16,7 @@ from app.models.domain import (
 
 router = APIRouter(prefix="/certificates", tags=["Certificates & Credentials"])
 
-DEFAULT_LEAD_INSTRUCTOR_NAME = "Brian David Amai"
+DEFAULT_LEAD_INSTRUCTOR_NAME = "Prof. Brian David Amai"
 DEFAULT_LEAD_INSTRUCTOR_ROLE = "Lead Instructor"
 
 
