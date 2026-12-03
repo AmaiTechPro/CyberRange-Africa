@@ -1,128 +1,108 @@
+from __future__ import annotations
+
 import asyncio
 import uuid
+from typing import Any, Dict, List
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.session import AsyncSessionLocal
 from app.academy.models.academy_models import (
+    AcademyBosonExplanation,
+    AcademyCheatSheet,
     AcademyDomain,
-    AcademyObjective,
-    AcademyLesson,
-    AcademyKnowledgeCheck,
+    AcademyDomainExam,
+    AcademyExamQuestion,
     AcademyFlashcard,
     AcademyGuidedLab,
-    AcademyTroubleshootingLab,
     AcademyInterviewQuestion,
-    AcademyCheatSheet,
-    AcademyExam,
-    AcademyExamQuestion,
-    BosonExplanation,
+    AcademyKnowledgeCheck,
+    AcademyLearningObjective,
+    AcademyLesson,
+    AcademyLessonSection,
+    AcademyTroubleshootingLab,
 )
-
-
-async def get_or_create_objective(
-    db: AsyncSession, domain_id: uuid.UUID, code: str, title: str, description: str, weight: float
-) -> AcademyObjective:
-    res = await db.execute(
-        select(AcademyObjective).where(
-            AcademyObjective.domain_id == domain_id,
-            AcademyObjective.objective_code == code,
-        )
-    )
-    obj = res.scalar_one_or_none()
-    if obj:
-        return obj
-    obj = AcademyObjective(
-        domain_id=domain_id,
-        objective_code=code,
-        title=title,
-        description=description,
-        exam_weight_percent=weight,
-    )
-    db.add(obj)
-    await db.flush()
-    return obj
+from app.db.session import AsyncSessionLocal
 
 
 def make_boson(
     objective_id: uuid.UUID,
     core: str,
     why_right: str,
-    distractors: dict,
+    distractors: Dict[str, str],
     trap: str,
-    commands: list[str],
-    memory_aid: str,
-) -> BosonExplanation:
-    return BosonExplanation(
+    commands: List[str],
+    notes: str,
+) -> AcademyBosonExplanation:
+    return AcademyBosonExplanation(
         objective_id=objective_id,
         core_concept=core,
-        why_correct=why_right,
-        why_incorrect_json=distractors,
-        exam_trap=trap,
-        cli_verification_commands=commands,
-        memory_aid=memory_aid,
+        why_correct_answer_works=why_right,
+        why_distractors_fail_json=distractors,
+        cisco_exam_trap=trap,
+        cli_verification_commands_json=commands,
+        reference_notes=notes,
     )
 
 
-async def seed_d1_s4(db: AsyncSession) -> dict:
-    res = await db.execute(select(AcademyDomain).where(AcademyDomain.domain_code == "DOMAIN_1"))
-    domain = res.scalar_one_or_none()
+async def seed_domain_1_section_4(db: AsyncSession) -> Dict[str, Any]:
+    """
+    Idempotently populates Domain 1 - Section 4 (D1-S4: Ethernet Fundamentals and LAN Switching Basics)
+    into the CyberRange Academy schema with Boson ExSim depth.
+    """
+    existing_lesson = await db.execute(
+        select(AcademyLesson).where(AcademyLesson.slug == "d1-s4-l1-introduction-to-ethernet")
+    )
+    if existing_lesson.scalar_one_or_none():
+        return {"status": "already_seeded", "domain_code": "DOMAIN_1", "section_id": "D1-S4"}
+
+    res_dom = await db.execute(select(AcademyDomain).where(AcademyDomain.code == "DOMAIN_1"))
+    domain = res_dom.scalar_one_or_none()
     if not domain:
         domain = AcademyDomain(
-            domain_code="DOMAIN_1",
-            title="Network Fundamentals",
-            description="CCNA 200-301 Domain 1.0: Core networking architectures, cabling, OSI/TCP-IP models, Ethernet switching, and IPv4/IPv6 fundamentals.",
-            exam_weight_percent=20.0,
+            code="DOMAIN_1",
+            title="Domain 1: Network Fundamentals",
+            exam_weight_pct=20.0,
+            description="CCNA 200-301 Domain 1.0 Network Fundamentals Curriculum",
             display_order=1,
+            is_published=True,
         )
         db.add(domain)
         await db.flush()
 
-    existing = await db.execute(
-        select(AcademyLesson).where(AcademyLesson.slug == "d1-s4-l1-introduction-to-ethernet")
-    )
-    if existing.scalar_one_or_none():
-        return {"status": "already_seeded", "section_id": "D1-S4"}
+    async def get_or_create_obj(
+        code: str, title: str, cognitive: str, order: int
+    ) -> AcademyLearningObjective:
+        r = await db.execute(
+            select(AcademyLearningObjective).where(AcademyLearningObjective.objective_code == code)
+        )
+        obj = r.scalar_one_or_none()
+        if not obj:
+            obj = AcademyLearningObjective(
+                domain_id=domain.id,
+                objective_code=code,
+                title=title,
+                cognitive_level=cognitive,
+                display_order=order,
+            )
+            db.add(obj)
+            await db.flush()
+        return obj
 
-    obj_1_1 = await get_or_create_objective(
-        db,
-        domain.id,
-        "1.1",
-        "Explain the role and function of network components",
-        "Routers, Layer 2 and Layer 3 switches, next-generation firewalls, access points, controllers, endpoints, and servers.",
-        4.0,
+    obj_1_1 = await get_or_create_obj(
+        "1.1", "Explain the role and function of network components", "UNDERSTAND", 1
     )
-    obj_1_13 = await get_or_create_objective(
-        db,
-        domain.id,
-        "1.13",
-        "Describe switching concepts",
-        "MAC learning and aging, frame switching, frame flooding, and MAC address table operation.",
-        4.0,
+    obj_1_13 = await get_or_create_obj(
+        "1.13", "Describe switching concepts (MAC learning and aging, frame switching, frame flooding, MAC address table)", "UNDERSTAND", 13
     )
-    obj_1_14 = await get_or_create_objective(
-        db,
-        domain.id,
-        "1.14",
-        "Explain Ethernet fundamentals",
-        "IEEE 802.3 standards, Ethernet framing, duplex modes, CSMA/CD legacy behavior, and LAN speed tiers.",
-        3.0,
+    obj_1_14 = await get_or_create_obj(
+        "1.14", "Explain Ethernet fundamentals (IEEE 802.3 standards, framing, duplex modes, CSMA/CD)", "UNDERSTAND", 14
     )
-    obj_1_15 = await get_or_create_objective(
-        db,
-        domain.id,
-        "1.15",
-        "Explain MAC addressing",
-        "48-bit hexadecimal MAC format, OUI and vendor-assigned portions, unicast, broadcast, and multicast MAC rules.",
-        3.0,
+    obj_1_15 = await get_or_create_obj(
+        "1.15", "Explain MAC addressing (48-bit hex, OUI, unicast, broadcast, multicast)", "UNDERSTAND", 15
     )
-    obj_1_16 = await get_or_create_objective(
-        db,
-        domain.id,
-        "1.16",
-        "Explain frame forwarding behavior",
-        "Forwarding, flooding, filtering decisions, collision domains, and broadcast domains across switches and routers.",
-        3.0,
+    obj_1_16 = await get_or_create_obj(
+        "1.16", "Explain frame forwarding behavior, collision domains, and broadcast domains", "ANALYZE", 16
     )
 
     diagrams = {
@@ -130,15 +110,19 @@ async def seed_d1_s4(db: AsyncSession) -> dict:
             "diagram_id": "d1-s4-diag-01",
             "title": "Ethernet II Frame Structure & Byte Offsets",
             "component": "EthernetFrameInspector",
-            "description": "Interactive byte-level breakdown of an IEEE 802.3 / Ethernet II frame showing Preamble (7B), SFD (1B), Destination MAC (6B), Source MAC (6B), EtherType (2B), Payload (46-1500B), and FCS (4B).",
-            "interactions": ["Click any header field to inspect byte range, hex value, and OSI layer", "Toggle optional 4-byte 802.1Q VLAN tag", "Test minimum 64B frame padding and 1518B standard MTU"],
+            "description": "Byte-level breakdown of an IEEE 802.3 / Ethernet II frame: Preamble (7B), SFD (1B), Destination MAC (6B), Source MAC (6B), EtherType (2B), Payload (46-1500B), and FCS (4B).",
+            "interactions": [
+                "Inspect byte range, hex value, and OSI layer per header field",
+                "Toggle optional 4-byte 802.1Q VLAN tag (TPID 0x8100)",
+                "Validate minimum 64B frame padding and 1518B/1522B MTU boundaries",
+            ],
             "animation_steps": [
                 {"step": 1, "label": "Clock Sync (Preamble + SFD)", "detail": "7 bytes of 10101010 synchronize receiver clocks; 1 byte of 10101011 (SFD) marks frame start."},
-                {"step": 2, "label": "Layer 2 Addressing (Dst + Src MAC)", "detail": "Switch ASIC reads Destination MAC first (bytes 0-5) to enable low-latency forwarding lookup."},
+                {"step": 2, "label": "Layer 2 Addressing (Dst + Src MAC)", "detail": "Switch ASIC reads Destination MAC first (bytes 0-5) to enable low-latency CAM lookup."},
                 {"step": 3, "label": "Protocol Identification (EtherType)", "detail": "0x0800 = IPv4, 0x0806 = ARP, 0x86DD = IPv6, 0x8100 = 802.1Q VLAN tag."},
                 {"step": 4, "label": "Integrity Verification (FCS)", "detail": "32-bit CRC checksum validates frame integrity; corrupted frames are silently dropped."},
             ],
-            "packet_flow_explanation": "Ethernet places Destination MAC ahead of Source MAC so switching hardware can begin CAM table lookup while the remainder of the frame is still arriving on the wire.",
+            "packet_flow_explanation": "Ethernet places Destination MAC ahead of Source MAC so switching ASICs begin CAM table lookup while the remainder of the frame arrives.",
         },
         "src_vs_dst_mac": {
             "diagram_id": "d1-s4-diag-02",
@@ -147,7 +131,7 @@ async def seed_d1_s4(db: AsyncSession) -> dict:
             "description": "Compares Layer 2 hop-by-hop MAC rewriting against end-to-end Layer 3 IP preservation across PC1 -> SW1 -> R1 -> Web Server.",
             "interactions": ["Step through Hop 1 (PC1 to R1) and Hop 2 (R1 to Server)", "Inspect frame headers at each link"],
             "animation_steps": [
-                {"step": 1, "label": "Host Subnet Check", "detail": "PC1 compares Server IP against its subnet mask; remote destination triggers ARP for R1 gateway MAC."},
+                {"step": 1, "label": "Host Subnet Check", "detail": "PC1 compares Server IP against subnet mask; remote destination triggers ARP for R1 gateway MAC."},
                 {"step": 2, "label": "Segment 1 Frame", "detail": "SrcMAC = PC1, DstMAC = R1-G0/0 | SrcIP = PC1, DstIP = Server."},
                 {"step": 3, "label": "Router L2 Rewrite", "detail": "R1 strips Segment 1 Ethernet header, routes IP packet, and builds new Ethernet header: SrcMAC = R1-G0/1, DstMAC = Server."},
             ],
@@ -157,7 +141,7 @@ async def seed_d1_s4(db: AsyncSession) -> dict:
             "diagram_id": "d1-s4-diag-03",
             "title": "Switch Dynamic MAC Learning Process",
             "component": "SwitchMacTableSimulator",
-            "description": "Step-by-step visualization of how a Layer 2 switch populates its CAM table by inspecting the Source MAC address of every incoming frame.",
+            "description": "Visualizes how a Layer 2 switch populates its CAM table by inspecting the Source MAC address of every incoming frame.",
             "interactions": ["Inject frame from PC1", "Inspect CAM table entry creation and 300-second aging timer reset"],
             "animation_steps": [
                 {"step": 1, "label": "Ingress Frame Arrival", "detail": "Frame enters SW1 port Gi0/1 with SrcMAC=AAAA.1111.0001."},
@@ -174,7 +158,7 @@ async def seed_d1_s4(db: AsyncSession) -> dict:
             "interactions": ["Send ARP Request (FF:FF:FF:FF:FF:FF) or frame to unlearned MAC", "Observe ingress port exclusion"],
             "animation_steps": [
                 {"step": 1, "label": "Lookup Miss or Broadcast", "detail": "DstMAC is FF:FF:FF:FF:FF:FF or absent from CAM table for VLAN 1."},
-                {"step": 2, "label": "Ingress Port Exclusion", "detail": "SW1 never sends a flooded frame back out the port it arrived on (prevents self-looping)."},
+                {"step": 2, "label": "Ingress Port Exclusion", "detail": "SW1 never sends a flooded frame back out the port it arrived on."},
                 {"step": 3, "label": "All-Other-Ports Replication", "detail": "Frame exits Gi0/2, Gi0/3, and Gi0/4 simultaneously."},
             ],
             "packet_flow_explanation": "Unknown unicast frames and Layer 2 broadcasts share identical forwarding mechanics: flood out all same-VLAN ports except the receiving port.",
@@ -272,9 +256,11 @@ async def seed_d1_s4(db: AsyncSession) -> dict:
         (
             "d1-s4-l1-introduction-to-ethernet",
             "Lesson 1: Introduction to Ethernet",
+            "IEEE 802.3 Ethernet architecture across Layer 1 and Layer 2 (LLC & MAC sublayers), half-duplex CSMA/CD vs. modern full-duplex switching, and duplex mismatch diagnostics.",
             obj_1_14,
             15,
             diagrams["small_lan"],
+            [{"command": "show interfaces Gi0/1", "output": "GigabitEthernet0/1 is up, line protocol is up (connected)\n  Full-duplex, 1000Mb/s, media type is 10/100/1000BaseTX"}],
             """### Lesson Introduction
 Ethernet (IEEE 802.3) is the dominant wired Local Area Network (LAN) technology worldwide, operating across **Layer 1 (Physical)** and **Layer 2 (Data Link)** of the OSI model. Every enterprise campus, data center rack, and branch office relies on Ethernet to frame data, address interfaces, and move packets deterministically between endpoints and routers.
 
@@ -314,9 +300,11 @@ Ethernet (IEEE 802.3) is the dominant wired Local Area Network (LAN) technology 
         (
             "d1-s4-l2-ethernet-standards",
             "Lesson 2: Ethernet Standards",
+            "IEEE 802.3 physical media standards from 100BASE-TX (802.3u) and 1000BASE-T (802.3ab) to 10GBASE-SR/LR (802.3ae), distance limits, copper pairs, and fiber optics.",
             obj_1_14,
             15,
             diagrams["enterprise_access_layer"],
+            [{"command": "show interfaces status", "output": "Port      Name               Status       Vlan       Duplex  Speed Type\nGi0/1     Workstation-01     connected    10         a-full  a-1000 10/100/1000BaseTX\nTe1/0/1   Dist-Uplink-01     connected    trunk      full    10G   SFP-10GBase-SR"}],
             """### Lesson Introduction
 IEEE 802.3 defines standardized Ethernet physical layer implementations across copper twisted-pair and fiber-optic cabling. Understanding standard naming conventions (`<Speed>BASE-<Media>`) lets you immediately determine link speed, maximum cable distance, and required transceiver type.
 
@@ -362,9 +350,11 @@ IEEE 802.3 defines standardized Ethernet physical layer implementations across c
         (
             "d1-s4-l3-ethernet-frames",
             "Lesson 3: Ethernet Frames",
+            "Complete byte-level structure of Ethernet II frames: Preamble, SFD, Destination MAC, Source MAC, 802.1Q tag, EtherType, 46-1500B payload, and 4B CRC-32 FCS.",
             obj_1_14,
             20,
             diagrams["ethernet_frame_structure"],
+            [{"command": "show interfaces Gi0/1 counters errors", "output": "Port        Align-Err     FCS-Err    Xmit-Err     Rcv-Err  UnderSize\nGi0/1               0           0           0           0          0"}],
             """### Lesson Introduction
 Every Layer 3 packet (IPv4, IPv6, ARP) traveling across an Ethernet LAN must be encapsulated inside an **Ethernet frame**. Knowing the exact byte size and purpose of every header and trailer field lets you read Wireshark captures and calculate MTU/overhead accurately.
 
@@ -411,9 +401,11 @@ Every Layer 3 packet (IPv4, IPv6, ARP) traveling across an Ethernet LAN must be 
         (
             "d1-s4-l4-mac-addresses",
             "Lesson 4: MAC Addresses",
+            "48-bit hexadecimal MAC format, 24-bit OUI vs. 24-bit vendor serial, I/G and U/L control bits, and MAC flapping diagnostics.",
             obj_1_15,
             20,
             diagrams["src_vs_dst_mac"],
+            [{"command": "show interfaces Gi0/1 | include bia", "output": "  Hardware is Gigabit Ethernet, address is 001a.2b3c.4d01 (bia 001a.2b3c.4d01)"}],
             """### Lesson Introduction
 Every Ethernet network interface controller (NIC) uses a **48-bit (6-byte) Media Access Control (MAC) address** - also called a **Burned-In Address (BIA)** - to uniquely identify endpoints on a local Layer 2 broadcast domain.
 
@@ -455,9 +447,11 @@ Every Ethernet network interface controller (NIC) uses a **48-bit (6-byte) Media
         (
             "d1-s4-l5-unicast-traffic",
             "Lesson 5: Unicast Traffic",
+            "One-to-one unicast MAC identification (I/G bit = 0), known unicast switching vs. unknown unicast flooding, and asymmetric CAM vs. ARP aging behavior.",
             obj_1_15,
             15,
             diagrams["frame_forwarding"],
+            [{"command": "show ip arp", "output": "Protocol  Address          Age (min)  Hardware Addr   Type   Interface\nInternet  10.1.1.1                12   0011.2233.4455  ARPA   GigabitEthernet0/0"}],
             """### Lesson Introduction
 **Unicast** is one-to-one communication between a single source interface and a single destination interface. Over 90% of steady-state enterprise application traffic - web browsing, database queries, SSH sessions, and file transfers - travels as unicast frames.
 
@@ -497,9 +491,11 @@ Every Ethernet network interface controller (NIC) uses a **48-bit (6-byte) Media
         (
             "d1-s4-l6-broadcast-traffic",
             "Lesson 6: Broadcast Traffic",
+            "Layer 2 broadcast address FF:FF:FF:FF:FF:FF, ARP and DHCP broadcast mechanics, switch flooding behavior, and router broadcast domain termination.",
             obj_1_15,
             15,
             diagrams["frame_flooding"],
+            [{"command": "show interfaces Gi0/1 | include broadcasts", "output": "     Received 1420 broadcasts (0 IP multicasts)"}],
             """### Lesson Introduction
 **Broadcast** is one-to-all communication within a single Layer 2 broadcast domain. While essential for fundamental bootstrap protocols like **ARP** and **DHCP**, uncontrolled broadcast traffic consumes CPU cycles on every host in the VLAN.
 
@@ -539,9 +535,11 @@ Every Ethernet network interface controller (NIC) uses a **48-bit (6-byte) Media
         (
             "d1-s4-l7-multicast-traffic",
             "Lesson 7: Multicast Traffic",
+            "IPv4 (01:00:5E) and IPv6 (33:33) multicast MAC mapping, L2 control multicast addresses (STP/CDP), and IGMP snooping multicast pruning.",
             obj_1_15,
             15,
             diagrams["frame_flooding"],
+            [{"command": "show ip igmp snooping", "output": "Global IGMP Snooping configuration:\n-------------------------------------------\nIGMP snooping                : Enabled"}],
             """### Lesson Introduction
 **Multicast** is one-to-many communication delivered exclusively to an interested group of subscribers - such as live IPTV streams, video conferencing feeds, or OSPF routing updates - without interrupting non-subscribed hosts.
 
@@ -581,9 +579,11 @@ Every Ethernet network interface controller (NIC) uses a **48-bit (6-byte) Media
         (
             "d1-s4-l8-switch-operations",
             "Lesson 8: Switch Operations",
+            "Hardware ASIC switching architecture, three core switch functions (Learning, Forwarding/Filtering, STP Loop Avoidance), and Store-and-Forward vs. Cut-Through switching.",
             obj_1_1,
             20,
             diagrams["enterprise_access_layer"],
+            [{"command": "show processes cpu | include CPU utilization", "output": "CPU utilization for five seconds: 3%/0%; one minute: 3%; five minutes: 2%"}],
             """### Lesson Introduction
 A **Layer 2 Ethernet switch** is a high-speed hardware bridge built around custom **ASICs (Application-Specific Integrated Circuits)** that forward frames at wire speed across isolated per-port collision domains.
 
@@ -624,9 +624,11 @@ A **Layer 2 Ethernet switch** is a high-speed hardware bridge built around custo
         (
             "d1-s4-l9-mac-address-tables",
             "Lesson 9: MAC Address Tables",
+            "CAM memory architecture, VLAN-scoped MAC entries, DYNAMIC vs. STATIC types, 300-second aging timer, and many-to-one uplink port bindings.",
             obj_1_13,
             20,
             diagrams["mac_table_construction"],
+            [{"command": "show mac address-table", "output": "          Mac Address Table\n-------------------------------------------\nVlan    Mac Address       Type        Ports\n----    -----------       --------    -----\n  10    001a.2b3c.4d01    DYNAMIC     Gi0/1\n  10    001a.2b3c.4d02    DYNAMIC     Gi0/24\n  20    0050.5688.99aa    STATIC      Gi0/5"}],
             """### Lesson Introduction
 A switch's **MAC address table** - stored in high-speed **CAM (Content Addressable Memory)** - is the lookup database that maps every learned 48-bit MAC address and VLAN ID to a physical or logical switch port.
 
@@ -671,9 +673,11 @@ A switch's **MAC address table** - stored in high-speed **CAM (Content Addressab
         (
             "d1-s4-l10-frame-learning-process",
             "Lesson 10: Frame Learning Process",
+            "Ingress Source MAC learning algorithm, aging timer refresh vs. port-move overwrites, and silent-host flooding behavior.",
             obj_1_13,
             20,
             diagrams["switch_learning_process"],
+            [{"command": "show mac address-table aging-time", "output": "Global Aging Time:  300"}],
             """### Lesson Introduction
 The **Frame Learning Process** is how a Layer 2 switch discovers the topology around it automatically - with zero manual IP or MAC configuration - simply by observing incoming traffic.
 
@@ -716,9 +720,11 @@ The **Frame Learning Process** is how a Layer 2 switch discovers the topology ar
         (
             "d1-s4-l11-frame-forwarding-process",
             "Lesson 11: Frame Forwarding Process",
+            "Deterministic switch egress logic: Forward (single port), Flood (all other VLAN ports), and Filter (drop bad FCS or same-port hub traffic).",
             obj_1_16,
             20,
             diagrams["frame_forwarding"],
+            [{"command": "show mac address-table vlan 10", "output": "  10    0011.1111.1111    DYNAMIC     Gi0/1\n  10    0022.2222.2222    DYNAMIC     Gi0/4"}],
             """### Lesson Introduction
 Once a switch records the incoming frame's Source MAC, it enters the **Frame Forwarding Decision** phase - using the **Destination MAC** and **VLAN ID** to make a deterministic microsecond hardware decision: **Forward**, **Flood**, or **Filter**.
 
@@ -760,9 +766,11 @@ Once a switch records the incoming frame's Source MAC, it enters the **Frame For
         (
             "d1-s4-l12-frame-flooding-process",
             "Lesson 12: Frame Flooding Process",
+            "VLAN-scoped frame flooding mechanics, split-horizon ingress port exclusion, and why STP + storm-control are mandatory to prevent broadcast storms.",
             obj_1_13,
             15,
             diagrams["frame_flooding"],
+            [{"command": "show storm-control", "output": "Interface  Filter State   Upper    Lower    Current\n---------  -------------  -------  -------  -------\nGi0/1      Forwarding      5.00%    5.00%    0.02%"}],
             """### Lesson Introduction
 **Frame flooding** is the switch's fallback delivery mechanism whenever a frame cannot be mapped to a single exit port - ensuring connectivity works out-of-the-box without static MAC configuration, while strictly obeying **VLAN boundaries** and **ingress port exclusion**.
 
@@ -804,9 +812,11 @@ Once a switch records the incoming frame's Source MAC, it enters the **Frame For
         (
             "d1-s4-l13-collision-domains",
             "Lesson 13: Collision Domains",
+            "Collision domain segmentation across repeaters/hubs vs. switches and routers, mixed hub-switch counting formulas, and collision counter diagnostics.",
             obj_1_16,
             15,
             diagrams["collision_domains"],
+            [{"command": "show interfaces Gi0/15 | include duplex|collisions", "output": "  Full-duplex, 1000Mb/s, media type is 10/100/1000BaseTX\n     0 packets output, 0 bytes, 0 underruns\n     0 collisions, 0 interface resets"}],
             """### Lesson Introduction
 A **collision domain** is a physical network segment where simultaneous frame transmissions by two or more devices collide on the shared medium, corrupting the electrical signals and forcing retransmission.
 
@@ -846,9 +856,11 @@ A **collision domain** is a physical network segment where simultaneous frame tr
         (
             "d1-s4-l14-broadcast-domains",
             "Lesson 14: Broadcast Domains",
+            "Broadcast domain boundaries across hubs, multi-switch VLAN topologies, and Layer 3 router interfaces; the 1 Broadcast Domain = 1 VLAN = 1 IP Subnet rule.",
             obj_1_16,
             15,
             diagrams["broadcast_domains"],
+            [{"command": "show vlan brief", "output": "VLAN Name                             Status    Ports\n---- -------------------------------- --------- -------------------------------\n10   Employees                        active    Gi0/1, Gi0/2, Gi0/3\n20   Servers                          active    Gi0/11, Gi0/12"}],
             """### Lesson Introduction
 A **broadcast domain** is the logical set of all network interfaces that receive a Layer 2 broadcast frame (`FF:FF:FF:FF:FF:FF`) transmitted by any device within that group.
 
@@ -889,9 +901,11 @@ A **broadcast domain** is the logical set of all network interfaces that receive
         (
             "d1-s4-l15-real-enterprise-ethernet-operations",
             "Lesson 15: Real Enterprise Ethernet Operations",
+            "End-to-end packet trace across a 10-user, 2-switch, 1-router LAN with local printer and file server: intra-subnet L2 switching vs. inter-subnet L3 routing.",
             obj_1_16,
             25,
             diagrams["packet_journey_through_switches"],
+            [{"command": "show cdp neighbors", "output": "Device ID        Local Intrfce     Holdtme    Capability  Platform  Port ID\nSW2              Gig 0/24          145              S I   C9200L    Gig 0/24\nR1               Gig 0/10          162              R S I ISR4321   Gig 0/0"}],
             """### Lesson Introduction
 Bringing everything together: trace a complete **enterprise Ethernet packet journey** across a multi-switch small office/enterprise LAN (`10 Users -> 2 Access Switches -> 1 Router + Local Printer + File Server`), predicting every CAM table entry, ARP frame, unicast forward, and domain boundary.
 
@@ -933,102 +947,128 @@ Bringing everything together: trace a complete **enterprise Ethernet packet jour
                 ("SCENARIO_BASED", "In a LAN (`10.10.1.0/24`) with PC1 on SW1 (`Gi0/1`), Router R1 on SW1 (`Gi0/10`), and File Server on SW2 (`Gi0/12`) linked via `Gi0/24`, PC1 transfers a 2 GB backup to File Server. Which path do the data frames take?", [{"key": "A", "text": "PC1 -> SW1 (Gi0/1 to Gi0/24) -> SW2 (Gi0/24 to Gi0/12) -> File Server (R1 is bypassed)"}, {"key": "B", "text": "PC1 -> SW1 -> R1 -> SW1 -> SW2 -> File Server"}, {"key": "C", "text": "PC1 floods every 1518-byte frame to all 10 users"}, {"key": "D", "text": "R1 rewrites the Source and Destination MAC addresses on every frame"}], ["A"], "Intra-subnet traffic is switched directly at Layer 2 across SW1 and SW2 without passing through Router R1.", "Because 10.10.1.30 is in the same /24 subnet, PC1 addresses frames directly to File Server's MAC.", {"A": "Correct.", "B": "Routers are not involved in intra-subnet switching.", "C": "Known unicasts follow a single point-to-point path.", "D": "Switches preserve original MACs; R1 never sees the frames."}, "Routing intra-subnet traffic through the default gateway unnecessarily.", ["show mac address-table"], "Same Subnet = Direct L2 Switch Path (Router Bypassed)."),
                 ("SINGLE_CHOICE", "In the two-switch LAN (`SW1 <-> SW2` via `Gi0/24`), after File Server (`Gi0/12` on SW2) replies to PC1 (`Gi0/1` on SW1), which port does SW1 list in its MAC address table for File Server's MAC?", [{"key": "A", "text": "Gi0/24 (SW1's uplink port toward SW2)"}, {"key": "B", "text": "Gi0/12 (SW2's access port)"}, {"key": "C", "text": "Gi0/1 (PC1's port)"}, {"key": "D", "text": "Gi0/10 (Router R1's port)"}], ["A"], "Each switch only records its own local interface on which the frame entered.", "File Server's reply enters SW1 on Gi0/24, so SW1 maps File Server's MAC to Gi0/24.", {"A": "Correct.", "B": "SW1 has no visibility into SW2's local port numbers.", "C": "Gi0/1 holds PC1's MAC.", "D": "Gi0/10 holds R1's MAC."}, "Listing the remote switch's access port in the local switch's CAM table.", ["show mac address-table"], "Each Switch Learns Its Own Local Ingress Port."),
                 ("SCENARIO_BASED", "PC1 (`10.10.1.11/24`) can ping File Server (`10.10.1.30/24`) on SW2 with 0% loss, but cannot ping `8.8.8.8` or Router R1 (`10.10.1.1/24`). What should the engineer check first?", [{"key": "A", "text": "Switch port Gi0/10 connecting SW1 to Router R1, R1's LAN interface status, and PC1's default gateway configuration"}, {"key": "B", "text": "The trunk cable between SW1 and SW2"}, {"key": "C", "text": "File Server's firewall rules"}, {"key": "D", "text": "Whether Ethernet supports TCP packets"}], ["A"], "Successful communication between SW1 and SW2 proves core L2 switching and trunking work; the fault is isolated to the R1 gateway leg.", "Isolating working L2 segments from failing L3 gateway links cuts troubleshooting time in half.", {"A": "Correct.", "B": "SW1-SW2 trunk already passes PC1-to-Server traffic cleanly.", "C": "File Server is unrelated to internet routing.", "D": "Ethernet carries TCP normally."}, "Troubleshooting working switch trunks when only gateway reachability fails.", ["show interfaces Gi0/10 status"], "Isolate Working L2 vs. Failing L3 Gateway."),
-                ("SINGLE_CHOICE", "A network has 2 switches connected by 1 trunk, 10 PCs, 1 printer, 1 server, and 1 router interface - all in VLAN 10. How many broadcast domains and how many collision domains exist?", [{"key": "A", "text": "1 broadcast domain and 14 collision domains"}, {"key": "B", "text": "2 broadcast domains and 13 collision domains"}, {"key": "C", "text": "14 broadcast domains and 1 collision domain"}, {"key": "D", "text": "1 broadcast domain and 13 collision domains"}], ["A"], "Single VLAN 10 = 1 broadcast domain; 10 PCs + 1 printer + 1 server + 1 router link + 1 inter-switch trunk = 14 physical links (collision domains).", "Every point-to-point link between switch ports and endpoints/routers forms 1 collision domain.", {"A": "Correct.", "B": "There is only 1 VLAN/router subnet.", "C": "Reverses broadcast and collision domains.", "D": "Forgot to count the inter-switch trunk link."}, "Forgetting the inter-switch trunk link when counting collision domains.", ["show cdp neighbors"], "1 VLAN = 1 Broadcast Domain | 14 Links = 14 Collision Domains."),
+                ("SINGLE_CHOICE", "A network has 2 switches connected by 1 trunk, 10 PCs, 1 printer, 1 server, and 1 router interface - all in VLAN 10. How many broadcast domains and how many collision domains exist?", [{"key": "A", "text": "1 broadcast domain and 14 collision domains"}, {"key": "B", "text": "2 broadcast domains and 13 collision domains"}, {"key": "C", "text": "14 broadcast domains and 1 collision domain"}, {"key": "D", "text": "1 broadcast domain and 13 collision domains"}], ["A"], "Single VLAN 10 = 1 broadcast domain; 10 PCs + 1 printer + 1 server + 1 router link + 1 inter-switch trunk = 14 physical links (collision domains).", "Every point-to-point link between switch ports and endpoints/routers forms 1 collision domain.", {"A": "Correct.", "B": "There is only 1 VLAN/subnet.", "C": "Reverses broadcast and collision domains.", "D": "Forgot to count the inter-switch trunk link."}, "Forgetting the inter-switch trunk link when counting collision domains.", ["show cdp neighbors"], "1 VLAN = 1 Broadcast Domain | 14 Links = 14 Collision Domains."),
                 ("MULTI_SELECT", "Select TWO Cisco IOS commands that directly verify Layer 2 MAC learning and physical port health during enterprise LAN troubleshooting.", [{"key": "A", "text": "show mac address-table"}, {"key": "B", "text": "show interfaces status"}, {"key": "C", "text": "show ospf database"}, {"key": "D", "text": "show bgp summary"}], ["A", "B"], "`show mac address-table` verifies CAM bindings and `show interfaces status` verifies port link state, VLAN, speed, and duplex.", "OSPF and BGP commands inspect Layer 3 routing protocols rather than Layer 2 Ethernet switching.", {"A": "Correct.", "B": "Correct.", "C": "Layer 3 OSPF command.", "D": "Layer 3 BGP command."}, "Using Layer 3 routing verification commands to inspect Layer 2 switch forwarding.", ["show mac address-table", "show interfaces status"], "L2 T-Shoot = show mac address-table + show interfaces status."),
             ],
         ),
     ]
 
-    for idx, (slug, title, obj, mins, diag, body, kcs) in enumerate(lessons_spec, start=1):
+    first_lesson_id = None
+    for idx, (slug, title, summary, obj, mins, diag, cli_ex, body, kcs) in enumerate(lessons_spec, start=1):
         lesson = AcademyLesson(
             domain_id=domain.id,
             objective_id=obj.id,
             slug=slug,
             title=title,
-            content_markdown=body,
-            diagrams_json=[diag],
+            summary=summary,
             estimated_minutes=mins,
             display_order=33 + idx,
+            is_published=True,
         )
         db.add(lesson)
         await db.flush()
+        if first_lesson_id is None:
+            first_lesson_id = lesson.id
+
+        db.add(
+            AcademyLessonSection(
+                lesson_id=lesson.id,
+                section_type="CONCEPT",
+                title=title,
+                content_markdown=body,
+                diagrams_json=[diag],
+                cli_examples_json=cli_ex,
+                display_order=1,
+            )
+        )
+
         for kc_idx, (qtype, prompt, opts, ans, core, why_r, dist, trap, cmds, mem_aid) in enumerate(kcs, start=1):
-            be = make_boson(obj.id, core, why_r, dist, trap, cmds, f"D1-S4 L{idx} KC#{kc_idx} | Obj {obj.objective_code} | {mem_aid}")
+            be = make_boson(
+                obj.id,
+                core,
+                why_r,
+                dist,
+                trap,
+                cmds,
+                f"D1-S4 L{idx} KC#{kc_idx} | Obj {obj.objective_code} | {mem_aid}",
+            )
             db.add(be)
             await db.flush()
             db.add(
                 AcademyKnowledgeCheck(
                     lesson_id=lesson.id,
+                    objective_id=obj.id,
                     boson_explanation_id=be.id,
                     question_type=qtype,
                     prompt=prompt,
                     options_json=opts,
                     correct_answers_json=ans,
+                    difficulty="ASSOCIATE",
                     display_order=kc_idx,
                 )
             )
 
     flashcards_data = [
-        ("Ethernet", obj_1_14, "Which two OSI layers does Ethernet (IEEE 802.3) operate across?", "Layer 1 (Physical) and Layer 2 (Data Link - LLC & MAC sublayers)."),
-        ("Ethernet", obj_1_14, "What are the two sublayers of the Ethernet Data Link layer?", "LLC (Logical Link Control - IEEE 802.2) and MAC (Media Access Control - IEEE 802.3)."),
-        ("Ethernet", obj_1_14, "What does CSMA/CD stand for, and when is it disabled?", "Carrier Sense Multiple Access with Collision Detection; disabled on all full-duplex links."),
-        ("Ethernet", obj_1_14, "What is the maximum cable length for 100BASE-TX, 1000BASE-T, and 10GBASE-T (Cat6a) UTP?", "100 meters."),
-        ("Ethernet", obj_1_14, "How many wire pairs does 1000BASE-T use compared to 100BASE-TX?", "1000BASE-T uses all 4 twisted pairs bi-directionally; 100BASE-TX uses 2 pairs."),
-        ("Ethernet", obj_1_14, "What do 'SX/SR' and 'LX/LR' signify in Ethernet fiber standards?", "SX/SR = Short Reach over Multimode Fiber (850 nm); LX/LR = Long Reach over Single-Mode Fiber (1310 nm)."),
-        ("Frames", obj_1_14, "List the fields of an untagged Ethernet II frame in exact order with byte sizes.", "Preamble (7B) + SFD (1B) + Dst MAC (6B) + Src MAC (6B) + EtherType (2B) + Payload (46-1500B) + FCS (4B)."),
-        ("Frames", obj_1_14, "What is the minimum and maximum size of a standard untagged Ethernet II frame?", "Minimum = 64 bytes; Maximum = 1518 bytes (1522 bytes with a 4-byte 802.1Q tag)."),
-        ("Frames", obj_1_14, "Why is Destination MAC placed before Source MAC in an Ethernet header?", "So switch ASICs can begin CAM table lookup immediately while the rest of the frame arrives."),
-        ("Frames", obj_1_14, "What EtherType values represent IPv4, ARP, IPv6, and 802.1Q?", "0x0800 = IPv4, 0x0806 = ARP, 0x86DD = IPv6, 0x8100 = 802.1Q VLAN tag."),
-        ("Frames", obj_1_14, "What is a 'runt' frame and a 'giant' frame?", "Runt = frame < 64 bytes; Giant = frame > 1518 bytes (or > 1522B tagged) on a standard 1500 MTU port."),
-        ("Frames", obj_1_14, "What algorithm does the 4-byte Frame Check Sequence (FCS) use, and what happens on failure?", "CRC-32 (Cyclic Redundancy Check); any frame failing FCS is silently dropped by the receiving switch/NIC."),
-        ("MAC Addresses", obj_1_15, "How many bits and bytes is an Ethernet MAC address?", "48 bits (6 bytes / 12 hexadecimal digits)."),
-        ("MAC Addresses", obj_1_15, "What are the two 24-bit halves of a Burned-In MAC Address (BIA)?", "First 24 bits = OUI (Organizationally Unique Identifier); Last 24 bits = Vendor-assigned NIC serial."),
-        ("MAC Addresses", obj_1_15, "How do you identify a Unicast MAC vs. Multicast/Broadcast MAC from the first byte?", "Check Bit 0 (I/G bit): 0 (even second hex digit) = Unicast; 1 (odd second hex digit) = Multicast/Broadcast."),
-        ("MAC Addresses", obj_1_15, "What is the Layer 2 Ethernet Broadcast MAC address?", "FF:FF:FF:FF:FF:FF (FFFF.FFFF.FFFF in Cisco notation - all 48 bits set to 1)."),
-        ("MAC Addresses", obj_1_15, "What MAC address prefixes identify IPv4 Multicast and IPv6 Multicast?", "IPv4 Multicast = 01:00:5E:xx:xx:xx; IPv6 Multicast = 33:33:xx:xx:xx:xx."),
-        ("MAC Addresses", obj_1_15, "What causes a MAC flap warning (%SW_MATM-4-MACFLAP_NOTIF) on a switch?", "Seeing the exact same Source MAC arrive rapidly on two different switch ports (duplicate MAC or Layer 2 loop)."),
-        ("Switching", obj_1_13, "What are the three core functions of a Layer 2 switch?", "1) Dynamic MAC address learning, 2) Frame forwarding/filtering/flooding, 3) Loop avoidance via STP."),
-        ("Switching", obj_1_13, "Which address in an incoming frame does a switch use to learn MAC addresses?", "ALWAYS the Source MAC address on ingress - never the Destination MAC."),
-        ("Switching", obj_1_13, "What is the default Cisco IOS dynamic MAC address table aging timer?", "300 seconds (5 minutes), reset to 300s every time a frame arrives from that Source MAC."),
-        ("Switching", obj_1_13, "What memory hardware stores a switch's MAC address table for single-cycle lookups?", "CAM (Content Addressable Memory)."),
-        ("Switching", obj_1_1, "Compare Store-and-Forward switching vs. Cut-Through switching.", "Store-and-Forward buffers the full frame and checks FCS; Cut-Through forwards after reading Dst MAC (lower latency, no FCS check)."),
-        ("Switching", obj_1_13, "Why can a single switch uplink port map to hundreds of MAC addresses?", "Because all hosts behind downstream switches send traffic through that single uplink port."),
-        ("Forwarding", obj_1_16, "How does a switch handle a Known Unicast frame?", "Forwards the frame exclusively out the single egress port mapped to that Destination MAC in the CAM table."),
-        ("Forwarding", obj_1_16, "What does a switch do when the Destination MAC resolves to the exact same port the frame arrived on?", "Filters (drops) the frame because the sender and receiver share that downstream segment."),
-        ("Forwarding", obj_1_16, "Do Layer 2 switches rewrite Source or Destination MAC addresses when forwarding frames?", "No - transparent Layer 2 switches preserve original Source and Destination MACs unchanged."),
-        ("Forwarding", obj_1_16, "When Host A sends a packet to a remote IP subnet, what is the Ethernet frame's Destination MAC?", "The default gateway router's local interface MAC address (resolved via ARP)."),
-        ("Flooding", obj_1_13, "Which three frame types trigger VLAN-wide flooding on a Layer 2 switch?", "1) Layer 2 Broadcasts (FF:FF:FF:FF:FF:FF), 2) Unknown Unicast frames, 3) Multicast frames (without IGMP snooping)."),
-        ("Flooding", obj_1_16, "Which ports receive a flooded frame on a switch?", "All active (up/up) ports in the SAME VLAN, EXCLUDING the ingress port where the frame arrived."),
-        ("Flooding", obj_1_16, "How does IGMP Snooping optimize multicast traffic on Layer 2 switches?", "Inspects IGMP Join/Leave messages and forwards multicast frames only to ports with active group listeners."),
-        ("Flooding", obj_1_13, "Why do redundant active links between switches require Spanning Tree Protocol (STP)?", "Because Ethernet frames have no TTL field; without STP, flooded frames loop endlessly and cause a broadcast storm."),
-        ("Broadcasts", obj_1_16, "Which two foundational protocols depend on Layer 2 broadcast frames?", "ARP (Address Resolution Protocol) and DHCP (Dynamic Host Configuration Protocol)."),
-        ("Broadcasts", obj_1_16, "What happens when a Layer 2 broadcast frame reaches a router interface?", "The router processes it locally if needed and drops/terminates it - routers NEVER forward L2 broadcasts to other interfaces."),
-        ("Broadcasts", obj_1_16, "What is the standard architectural equation linking Broadcast Domains, VLANs, and IP Subnets?", "1 Broadcast Domain = 1 VLAN = 1 IP Subnet."),
-        ("Collision Domains", obj_1_16, "How many collision domains exist on an 8-port Ethernet hub vs. an 8-port Ethernet switch?", "Hub = 1 shared collision domain; Switch = 8 separate collision domains (1 per port)."),
-        ("Collision Domains", obj_1_16, "If a 4-port hub with 3 PCs is plugged into 1 port of a switch, how many collision domains does that entire hub branch create?", "1 single collision domain shared by the 3 PCs, the hub, and that single switch port."),
-        ("Collision Domains", obj_1_16, "What interface counter increments on a switch port suffering a duplex mismatch?", "Collisions, late collisions, and CRC/FCS input errors."),
-        ("Broadcast Domains", obj_1_16, "If 3 switches in VLAN 10 are connected in a chain to 1 router interface, how many broadcast domains exist?", "1 single broadcast domain."),
-        ("Broadcast Domains", obj_1_16, "How many broadcast domains and collision domains exist in a single-VLAN LAN with 2 switches (1 trunk), 10 PCs, 1 printer, 1 server, and 1 router port?", "1 broadcast domain and 14 collision domains (10 PCs + 1 printer + 1 server + 1 router link + 1 inter-switch trunk)."),
+        ("Ethernet", obj_1_14, "Which two OSI layers does Ethernet (IEEE 802.3) operate across?", "Layer 1 (Physical) and Layer 2 (Data Link - LLC & MAC sublayers).", "show interfaces"),
+        ("Ethernet", obj_1_14, "What are the two sublayers of the Ethernet Data Link layer?", "LLC (Logical Link Control - IEEE 802.2) and MAC (Media Access Control - IEEE 802.3).", "show interfaces"),
+        ("Ethernet", obj_1_14, "What does CSMA/CD stand for, and when is it disabled?", "Carrier Sense Multiple Access with Collision Detection; disabled on all full-duplex links.", "show interfaces status"),
+        ("Ethernet", obj_1_14, "What is the maximum cable length for 100BASE-TX, 1000BASE-T, and 10GBASE-T (Cat6a) UTP?", "100 meters.", "show interfaces transceiver"),
+        ("Ethernet", obj_1_14, "How many wire pairs does 1000BASE-T use compared to 100BASE-TX?", "1000BASE-T uses all 4 twisted pairs bi-directionally; 100BASE-TX uses 2 pairs.", "show controllers ethernet-controller"),
+        ("Ethernet", obj_1_14, "What do 'SX/SR' and 'LX/LR' signify in Ethernet fiber standards?", "SX/SR = Short Reach over Multimode Fiber (850 nm); LX/LR = Long Reach over Single-Mode Fiber (1310 nm).", "show inventory"),
+        ("Frames", obj_1_14, "List the fields of an untagged Ethernet II frame in exact order with byte sizes.", "Preamble (7B) + SFD (1B) + Dst MAC (6B) + Src MAC (6B) + EtherType (2B) + Payload (46-1500B) + FCS (4B).", "show interfaces"),
+        ("Frames", obj_1_14, "What is the minimum and maximum size of a standard untagged Ethernet II frame?", "Minimum = 64 bytes; Maximum = 1518 bytes (1522 bytes with a 4-byte 802.1Q tag).", "show interfaces | include MTU"),
+        ("Frames", obj_1_14, "Why is Destination MAC placed before Source MAC in an Ethernet header?", "So switch ASICs can begin CAM table lookup immediately while the rest of the frame arrives.", "show mac address-table"),
+        ("Frames", obj_1_14, "What EtherType values represent IPv4, ARP, IPv6, and 802.1Q?", "0x0800 = IPv4, 0x0806 = ARP, 0x86DD = IPv6, 0x8100 = 802.1Q VLAN tag.", "show interfaces"),
+        ("Frames", obj_1_14, "What is a 'runt' frame and a 'giant' frame?", "Runt = frame < 64 bytes; Giant = frame > 1518 bytes (or > 1522B tagged) on a standard 1500 MTU port.", "show interfaces counters errors"),
+        ("Frames", obj_1_14, "What algorithm does the 4-byte Frame Check Sequence (FCS) use, and what happens on failure?", "CRC-32 (Cyclic Redundancy Check); any frame failing FCS is silently dropped by the receiving switch/NIC.", "show interfaces counters errors"),
+        ("MAC Addresses", obj_1_15, "How many bits and bytes is an Ethernet MAC address?", "48 bits (6 bytes / 12 hexadecimal digits).", "show interfaces | include bia"),
+        ("MAC Addresses", obj_1_15, "What are the two 24-bit halves of a Burned-In MAC Address (BIA)?", "First 24 bits = OUI (Organizationally Unique Identifier); Last 24 bits = Vendor-assigned NIC serial.", "show interfaces | include bia"),
+        ("MAC Addresses", obj_1_15, "How do you identify a Unicast MAC vs. Multicast/Broadcast MAC from the first byte?", "Check Bit 0 (I/G bit): 0 (even second hex digit) = Unicast; 1 (odd second hex digit) = Multicast/Broadcast.", "show mac address-table"),
+        ("MAC Addresses", obj_1_15, "What is the Layer 2 Ethernet Broadcast MAC address?", "FF:FF:FF:FF:FF:FF (FFFF.FFFF.FFFF in Cisco notation - all 48 bits set to 1).", "show interfaces | include broadcasts"),
+        ("MAC Addresses", obj_1_15, "What MAC address prefixes identify IPv4 Multicast and IPv6 Multicast?", "IPv4 Multicast = 01:00:5E:xx:xx:xx; IPv6 Multicast = 33:33:xx:xx:xx:xx.", "show ip igmp snooping groups"),
+        ("MAC Addresses", obj_1_15, "What causes a MAC flap warning (%SW_MATM-4-MACFLAP_NOTIF) on a switch?", "Seeing the exact same Source MAC arrive rapidly on two different switch ports (duplicate MAC or Layer 2 loop).", "show logging | include MACFLAP"),
+        ("Switching", obj_1_13, "What are the three core functions of a Layer 2 switch?", "1) Dynamic MAC address learning, 2) Frame forwarding/filtering/flooding, 3) Loop avoidance via STP.", "show mac address-table"),
+        ("Switching", obj_1_13, "Which address in an incoming frame does a switch use to learn MAC addresses?", "ALWAYS the Source MAC address on ingress - never the Destination MAC.", "show mac address-table"),
+        ("Switching", obj_1_13, "What is the default Cisco IOS dynamic MAC address table aging timer?", "300 seconds (5 minutes), reset to 300s every time a frame arrives from that Source MAC.", "show mac address-table aging-time"),
+        ("Switching", obj_1_13, "What memory hardware stores a switch's MAC address table for single-cycle lookups?", "CAM (Content Addressable Memory).", "show mac address-table count"),
+        ("Switching", obj_1_1, "Compare Store-and-Forward switching vs. Cut-Through switching.", "Store-and-Forward buffers the full frame and checks FCS; Cut-Through forwards after reading Dst MAC (lower latency, no FCS check).", "show interfaces"),
+        ("Switching", obj_1_13, "Why can a single switch uplink port map to hundreds of MAC addresses?", "Because all hosts behind downstream switches send traffic through that single uplink port.", "show mac address-table interface Gi0/24"),
+        ("Forwarding", obj_1_16, "How does a switch handle a Known Unicast frame?", "Forwards the frame exclusively out the single egress port mapped to that Destination MAC in the CAM table.", "show mac address-table"),
+        ("Forwarding", obj_1_16, "What does a switch do when the Destination MAC resolves to the exact same port the frame arrived on?", "Filters (drops) the frame because the sender and receiver share that downstream segment.", "show mac address-table"),
+        ("Forwarding", obj_1_16, "Do Layer 2 switches rewrite Source or Destination MAC addresses when forwarding frames?", "No - transparent Layer 2 switches preserve original Source and Destination MACs unchanged.", "show interfaces trunk"),
+        ("Forwarding", obj_1_16, "When Host A sends a packet to a remote IP subnet, what is the Ethernet frame's Destination MAC?", "The default gateway router's local interface MAC address (resolved via ARP).", "show ip arp"),
+        ("Flooding", obj_1_13, "Which three frame types trigger VLAN-wide flooding on a Layer 2 switch?", "1) Layer 2 Broadcasts (FF:FF:FF:FF:FF:FF), 2) Unknown Unicast frames, 3) Multicast frames (without IGMP snooping).", "show mac address-table"),
+        ("Flooding", obj_1_16, "Which ports receive a flooded frame on a switch?", "All active (up/up) ports in the SAME VLAN, EXCLUDING the ingress port where the frame arrived.", "show vlan brief"),
+        ("Flooding", obj_1_16, "How does IGMP Snooping optimize multicast traffic on Layer 2 switches?", "Inspects IGMP Join/Leave messages and forwards multicast frames only to ports with active group listeners.", "show ip igmp snooping"),
+        ("Flooding", obj_1_13, "Why do redundant active links between switches require Spanning Tree Protocol (STP)?", "Because Ethernet frames have no TTL field; without STP, flooded frames loop endlessly and cause a broadcast storm.", "show spanning-tree"),
+        ("Broadcasts", obj_1_16, "Which two foundational protocols depend on Layer 2 broadcast frames?", "ARP (Address Resolution Protocol) and DHCP (Dynamic Host Configuration Protocol).", "show ip dhcp binding"),
+        ("Broadcasts", obj_1_16, "What happens when a Layer 2 broadcast frame reaches a router interface?", "The router processes it locally if needed and drops/terminates it - routers NEVER forward L2 broadcasts to other interfaces.", "show ip interface brief"),
+        ("Broadcasts", obj_1_16, "What is the standard architectural equation linking Broadcast Domains, VLANs, and IP Subnets?", "1 Broadcast Domain = 1 VLAN = 1 IP Subnet.", "show vlan brief"),
+        ("Collision Domains", obj_1_16, "How many collision domains exist on an 8-port Ethernet hub vs. an 8-port Ethernet switch?", "Hub = 1 shared collision domain; Switch = 8 separate collision domains (1 per port).", "show interfaces status"),
+        ("Collision Domains", obj_1_16, "If a 4-port hub with 3 PCs is plugged into 1 port of a switch, how many collision domains does that entire hub branch create?", "1 single collision domain shared by the 3 PCs, the hub, and that single switch port.", "show interfaces status"),
+        ("Collision Domains", obj_1_16, "What interface counter increments on a switch port suffering a duplex mismatch?", "Collisions, late collisions, and CRC/FCS input errors.", "show interfaces counters errors"),
+        ("Broadcast Domains", obj_1_16, "If 3 switches in VLAN 10 are connected in a chain to 1 router interface, how many broadcast domains exist?", "1 single broadcast domain.", "show ip interface brief"),
+        ("Broadcast Domains", obj_1_16, "How many broadcast domains and collision domains exist in a single-VLAN LAN with 2 switches (1 trunk), 10 PCs, 1 printer, 1 server, and 1 router port?", "1 broadcast domain and 14 collision domains (10 PCs + 1 printer + 1 server + 1 router link + 1 inter-switch trunk).", "show cdp neighbors"),
     ]
 
-    for fc_idx, (topic, obj, front, back) in enumerate(flashcards_data, start=1):
+    for fc_idx, (topic, obj, front, back, hint) in enumerate(flashcards_data, start=1):
         db.add(
             AcademyFlashcard(
                 domain_id=domain.id,
+                lesson_id=first_lesson_id,
                 objective_id=obj.id,
-                topic=f"D1-S4 | {topic}",
-                front_text=front,
-                back_text=back,
+                front_prompt=front,
+                back_answer=back,
+                cli_syntax_hint=hint,
+                tags_json=["D1-S4", topic],
                 display_order=90 + fc_idx,
             )
         )
 
     guided_labs = [
         (
-            "d1-s4-lab1-explore-ethernet-frames",
             "Lab 1: Explore Ethernet Frames",
             obj_1_14,
-            "Inspect live Ethernet II frames using EthernetFrameInspector and Cisco IOS interface diagnostics to verify Source MAC, Destination MAC, EtherType, payload padding, and FCS integrity.",
             {
                 "component": "EthernetFrameInspector",
                 "sample_frames": [
@@ -1038,19 +1078,19 @@ Bringing everything together: trace a complete **enterprise Ethernet packet jour
                 ],
             },
             [
-                {"step": 1, "instruction": "Inspect the ARP_Request frame header and record the 6-byte Destination MAC and 2-byte EtherType.", "expected": "DstMAC = FF:FF:FF:FF:FF:FF, EtherType = 0x0806, total frame length = 64 bytes (28B ARP + 18B padding + 18B L2 overhead)."},
+                {"step": 1, "instruction": "Inspect the ARP_Request frame header and record the 6-byte Destination MAC and 2-byte EtherType.", "expected": "DstMAC = FF:FF:FF:FF:FF:FF, EtherType = 0x0806, total frame length = 64 bytes."},
                 {"step": 2, "instruction": "Load the IPv4_HTTPS_Packet frame and verify why a 1500-byte MTU produces a 1518-byte Ethernet frame.", "expected": "6B DstMAC + 6B SrcMAC + 2B EtherType (0x0800) + 1500B IPv4 Payload + 4B FCS = 1518 bytes."},
                 {"step": 3, "instruction": "Toggle the optional 4-byte 802.1Q VLAN tag (TPID 0x8100) and verify the new maximum tagged frame length.", "expected": "1518 + 4 = 1522 bytes."},
             ],
-            ["show interfaces", "show interfaces | include MTU|bia"],
-            "Successfully inspected Source MAC, Destination MAC, EtherType values (0x0800, 0x0806, 0x86DD), minimum 64B padding, and 1518B/1522B frame boundaries.",
+            [{"assert": "frame_length_min", "expected": 64}, {"assert": "frame_length_max_untagged", "expected": 1518}],
+            "Validates byte-level Ethernet II framing, EtherType demultiplexing, minimum 64B padding, and 1518B/1522B MTU overhead.",
+            25,
+            100,
             10,
         ),
         (
-            "d1-s4-lab2-switch-learning-simulator",
             "Lab 2: Switch Learning Simulator (PC1 - SW1 - PC2)",
             obj_1_13,
-            "Simulate cold-start Layer 2 MAC learning and deterministic unicast forwarding across PC1, SW1, and PC2 using SwitchMacTableSimulator.",
             {
                 "component": "SwitchMacTableSimulator",
                 "topology": {
@@ -1059,46 +1099,41 @@ Bringing everything together: trace a complete **enterprise Ethernet packet jour
                         {"id": "SW1", "type": "switch", "vlan": 10},
                         {"id": "PC2", "type": "host", "ip": "192.168.10.12", "mac": "AAAA.1111.0002"},
                     ],
-                    "links": [
-                        {"from": "PC1:eth0", "to": "SW1:Gi0/1"},
-                        {"from": "PC2:eth0", "to": "SW1:Gi0/2"},
-                    ],
+                    "links": [{"from": "PC1:eth0", "to": "SW1:Gi0/1"}, {"from": "PC2:eth0", "to": "SW1:Gi0/2"}],
                 },
             },
             [
                 {"step": 1, "instruction": "Verify SW1's MAC address table is initially empty (`show mac address-table`).", "expected": "0 dynamic entries present."},
-                {"step": 2, "instruction": "Transmit a frame from PC1 (`AAAA.1111.0001`) toward PC2 (`AAAA.1111.0002`) and observe SW1's ingress learning step.", "expected": "SW1 learns `VLAN 10 | AAAA.1111.0001 | DYNAMIC | Gi0/1` (300s timer) and floods the unknown unicast frame out Gi0/2."},
-                {"step": 3, "instruction": "Transmit PC2's reply back to PC1 and observe SW1's learning and forwarding decision.", "expected": "SW1 learns `AAAA.1111.0002` on `Gi0/2`, looks up `AAAA.1111.0001`, and forwards exclusively out `Gi0/1` with zero flooding."},
+                {"step": 2, "instruction": "Transmit a frame from PC1 (`AAAA.1111.0001`) toward PC2 (`AAAA.1111.0002`) and observe SW1's ingress learning step.", "expected": "SW1 learns `VLAN 10 | AAAA.1111.0001 | DYNAMIC | Gi0/1` and floods the unknown unicast frame out Gi0/2."},
+                {"step": 3, "instruction": "Transmit PC2's reply back to PC1 and observe SW1's learning and forwarding decision.", "expected": "SW1 learns `AAAA.1111.0002` on `Gi0/2` and forwards exclusively out `Gi0/1` with zero flooding."},
             ],
-            ["show mac address-table", "show mac address-table aging-time"],
-            "Demonstrated ingress Source MAC learning, unknown unicast initial flooding, and steady-state known unicast switching.",
+            [{"assert": "sw1_cam_pc1_port", "expected": "Gi0/1"}, {"assert": "sw1_cam_pc2_port", "expected": "Gi0/2"}],
+            "Demonstrates ingress Source MAC learning, unknown unicast initial flooding, and steady-state known unicast switching.",
+            30,
+            125,
             11,
         ),
         (
-            "d1-s4-lab3-broadcast-simulation",
             "Lab 3: Broadcast Simulation & Flooding Behavior",
             obj_1_16,
-            "Observe how SW1 processes Layer 2 broadcast frames (`FF:FF:FF:FF:FF:FF`) across multi-VLAN ports and router interfaces.",
             {
                 "component": "SwitchMacTableSimulator",
-                "topology": {
-                    "nodes": ["PC1 (VLAN 10, Gi0/1)", "PC2 (VLAN 10, Gi0/2)", "PC3 (VLAN 10, Gi0/3)", "PC4 (VLAN 20, Gi0/4)", "R1 (VLAN 10, Gi0/10)", "SW1"],
-                },
+                "topology": {"nodes": ["PC1 (VLAN 10, Gi0/1)", "PC2 (VLAN 10, Gi0/2)", "PC3 (VLAN 10, Gi0/3)", "PC4 (VLAN 20, Gi0/4)", "R1 (VLAN 10, Gi0/10)", "SW1"]},
             },
             [
                 {"step": 1, "instruction": "Inject an ARP Request (`DstMAC = FF:FF:FF:FF:FF:FF`) from PC1 on Gi0/1.", "expected": "SW1 learns PC1 on Gi0/1 and floods the broadcast out Gi0/2, Gi0/3, and Gi0/10 (R1)."},
                 {"step": 2, "instruction": "Verify why Gi0/1 and Gi0/4 (VLAN 20) do NOT receive the flooded frame.", "expected": "Gi0/1 is excluded as the ingress port; Gi0/4 belongs to separate broadcast domain VLAN 20."},
-                {"step": 3, "instruction": "Verify Router R1's handling of the broadcast arriving on G0/0.", "expected": "R1 inspects the ARP request locally and terminates the Layer 2 broadcast without forwarding it to any other routed interface."},
+                {"step": 3, "instruction": "Verify Router R1's handling of the broadcast arriving on G0/0.", "expected": "R1 inspects the ARP request locally and terminates the Layer 2 broadcast without forwarding it to other interfaces."},
             ],
-            ["show vlan brief", "show interfaces | include broadcasts"],
-            "Verified ingress port exclusion, per-VLAN broadcast isolation, and Layer 3 router broadcast termination.",
+            [{"assert": "flooded_ports", "expected": ["Gi0/2", "Gi0/3", "Gi0/10"]}],
+            "Verifies ingress port exclusion, per-VLAN broadcast isolation, and Layer 3 router broadcast termination.",
+            25,
+            125,
             12,
         ),
         (
-            "d1-s4-lab4-mac-address-table-analysis",
             "Lab 4: Multi-Switch MAC Address Table Analysis",
             obj_1_13,
-            "Inspect populated MAC address tables across two trunked switches (SW1 and SW2) and predict exact egress forwarding paths before injecting test frames.",
             {
                 "component": "SwitchMacTableSimulator",
                 "topology": {
@@ -1115,122 +1150,140 @@ Bringing everything together: trace a complete **enterprise Ethernet packet jour
                 },
             },
             [
-                {"step": 1, "instruction": "Explain why SW1 lists two different MAC addresses (`0010.bbbb.0005` and `0010.bbbb.0006`) on the same interface `Gi0/24`.", "expected": "Gi0/24 is the inter-switch trunk uplink to SW2, so all hosts attached to SW2 are reachable via SW1's Gi0/24."},
-                {"step": 2, "instruction": "Predict the exact forwarding path for a frame from `0010.aaaa.0001` to `0010.bbbb.0006`.", "expected": "SW1 receives on Gi0/1 -> forwards out Gi0/24 -> SW2 receives on Gi0/24 -> forwards out Gi0/6 (zero flooding)."},
+                {"step": 1, "instruction": "Explain why SW1 lists two different MAC addresses (`0010.bbbb.0005` and `0010.bbbb.0006`) on interface `Gi0/24`.", "expected": "Gi0/24 is the inter-switch trunk uplink to SW2, so all hosts attached to SW2 are reachable via SW1's Gi0/24."},
+                {"step": 2, "instruction": "Predict the exact forwarding path for a frame from `0010.aaaa.0001` to `0010.bbbb.0006`.", "expected": "SW1 receives on Gi0/1 -> forwards out Gi0/24 -> SW2 receives on Gi0/24 -> forwards out Gi0/6."},
                 {"step": 3, "instruction": "Predict what happens if `0010.aaaa.0001` sends a frame to an unlearned unicast MAC `0010.cccc.9999`.", "expected": "Both SW1 and SW2 flood the unknown unicast frame out all active VLAN 10 ports except their respective ingress ports."},
             ],
-            ["show mac address-table", "show interfaces trunk"],
-            "Accurately read multi-switch CAM tables, explained many-to-one uplink MAC entries, and predicted unicast vs. flooded paths.",
+            [{"assert": "unicast_egress_sw2", "expected": "Gi0/6"}],
+            "Validates multi-switch CAM table interpretation, many-to-one uplink MAC bindings, and unicast vs. flooded paths.",
+            30,
+            150,
             13,
         ),
     ]
 
-    for s, t, o, d, tp, st, cm, so, od in guided_labs:
+    for title, obj, topo, tasks, assertions, note, mins, xp, order in guided_labs:
+        be = make_boson(
+            obj.id,
+            title,
+            note,
+            {"Mistake": "Skipping ingress Source MAC check or forgetting VLAN/ingress port exclusions."},
+            "Switches always learn from Source MAC on ingress and forward based on Destination MAC.",
+            ["show mac address-table", "show interfaces status", "show vlan brief"],
+            f"D1-S4 Guided Lab | {title}",
+        )
+        db.add(be)
+        await db.flush()
         db.add(
             AcademyGuidedLab(
                 domain_id=domain.id,
-                objective_id=o.id,
-                slug=s,
-                title=t,
-                scenario_description=d,
-                topology_json=tp,
-                step_by_step_instructions_json=st,
-                verification_commands=cm,
-                solution_summary=so,
-                display_order=od,
+                lesson_id=first_lesson_id,
+                objective_id=obj.id,
+                boson_explanation_id=be.id,
+                title=title,
+                topology_template_json=topo,
+                step_by_step_tasks_json=tasks,
+                pfve_assertions_json=assertions,
+                estimated_minutes=mins,
+                xp_reward=xp,
+                display_order=order,
             )
         )
 
     tshoot_labs = [
         (
-            "d1-s4-tshoot1-unknown-mac-flooding",
             "Lab 5: Troubleshooting Unknown MAC Address & Asymmetric Flooding",
             obj_1_13,
             "Users on Access Switch SW1 report intermittent high network utilization and packet captures on unrelated workstations show bursts of unicast traffic destined for `0050.56aa.7788` (an analytics collector).",
-            "Unidirectional / asymmetric traffic flow causes the analytics collector's dynamic CAM entry on SW1 to age out after 300 seconds while the router's 4-hour ARP cache stays valid, triggering continuous unknown unicast flooding.",
             {"symptom": "Unrelated VLAN 10 hosts see unicast frames for 0050.56aa.7788", "cam_aging": 300, "arp_timeout": 14400, "collector_port": "Gi0/14"},
-            [
-                "Run `show mac address-table address 0050.56aa.7788` and confirm the entry is missing despite active router traffic.",
-                "Compare `show mac address-table aging-time` (300s) against `show ip arp` on the default gateway (4 hours).",
-                "Configure a static MAC entry (`mac address-table static 0050.56aa.7788 vlan 10 interface Gi0/14`) or adjust CAM aging time to eliminate unknown unicast flooding.",
-            ],
+            ["CAM_AGING_ARP_MISMATCH", "UNKNOWN_UNICAST_FLOODING"],
+            "Unidirectional traffic flow causes the collector's dynamic CAM entry on SW1 to age out after 300s while the router's 4-hour ARP cache stays valid, triggering continuous unknown unicast flooding.",
             ["show mac address-table address 0050.56aa.7788", "show mac address-table aging-time", "show interfaces counters"],
+            150,
             6,
         ),
         (
-            "d1-s4-tshoot2-communication-failure",
             "Lab 6: Troubleshooting LAN Host Communication Failure",
             obj_1_16,
             "Workstation PC4 (`10.20.1.40/24`) plugged into SW1 `Gi0/4` cannot ping File Server (`10.20.1.10/24`) on SW2 `Gi0/10`, even though `show interfaces Gi0/4 status` shows `connected`.",
-            "Two compounding Layer 2 faults: (1) SW1 `Gi0/4` is assigned to `VLAN 1` instead of `VLAN 20`, isolating PC4's ARP broadcasts from File Server's broadcast domain; and (2) `Gi0/4` has a speed/duplex mismatch (`a-half` / `100` vs hardcoded `full`) generating CRC/FCS errors.",
             {"pc4_port": "Gi0/4", "expected_vlan": 20, "actual_vlan": 1, "duplex_status": "a-half", "crc_errors": 4892},
-            [
-                "Inspect `show mac address-table interface Gi0/4` and observe PC4's MAC is learned in VLAN 1 rather than VLAN 20.",
-                "Run `show interfaces Gi0/4 status` and `show interfaces Gi0/4 counters errors` to identify the VLAN mismatch and duplex/CRC errors.",
-                "Assign `switchport access vlan 20` and set `speed auto` / `duplex auto` on `Gi0/4`, then verify CAM learning in VLAN 20 and clean ICMP echo replies.",
-            ],
+            ["VLAN_MISMATCH_ACCESS_PORT", "DUPLEX_MISMATCH_HALF_FULL"],
+            "SW1 Gi0/4 is assigned to VLAN 1 instead of VLAN 20 (isolating ARP broadcasts) and has a speed/duplex mismatch (`a-half` vs hardcoded `full`) causing CRC/FCS errors.",
             ["show interfaces Gi0/4 status", "show mac address-table vlan 20", "show interfaces Gi0/4 counters errors"],
+            175,
             7,
         ),
     ]
 
-    for slug, title, obj, symptom, root_cause, artifacts, steps, cmds, order in tshoot_labs:
+    for title, obj, ticket, topo, faults, root_cause, cmds, xp, order in tshoot_labs:
+        be = make_boson(
+            obj.id,
+            title,
+            root_cause,
+            {"Trap": "Checking Layer 3 routing before verifying VLAN assignment, duplex negotiation, and CAM entries."},
+            "Always verify Layer 1 duplex/CRC errors and Layer 2 VLAN/CAM membership before debugging Layer 3.",
+            cmds,
+            f"D1-S4 Troubleshooting Lab | {title}",
+        )
+        db.add(be)
+        await db.flush()
         db.add(
             AcademyTroubleshootingLab(
                 domain_id=domain.id,
+                lesson_id=first_lesson_id,
                 objective_id=obj.id,
-                slug=slug,
+                boson_explanation_id=be.id,
                 title=title,
-                ticket_symptom=symptom,
-                root_cause=root_cause,
-                broken_state_artifacts_json=artifacts,
-                resolution_steps_json=steps,
-                verification_commands=cmds,
+                ticket_description=ticket,
+                topology_template_json=topo,
+                fault_codes_json=faults,
+                difficulty="ASSOCIATE",
+                xp_reward=xp,
                 display_order=order,
             )
         )
 
     interview_qs = [
-        (obj_1_14, "Walk me through the fields of an Ethernet II frame and their byte sizes.", "Preamble (7B) + SFD (1B) + Destination MAC (6B) + Source MAC (6B) + EtherType (2B) + Payload (46-1500B) + FCS (4B). Standard untagged frame length is 64 to 1518 bytes.", "Destination MAC precedes Source MAC so switch ASICs can start CAM lookup immediately; FCS uses CRC-32 to drop corrupted frames.", "Verifying Wireshark packet captures and calculating MTU overhead across GRE/IPsec/VXLAN tunnels.", "Tests mastery of Layer 2 framing fundamentals rather than superficial protocol names.", 1),
-        (obj_1_13, "How does a Layer 2 switch build its MAC address table and decide whether to forward, flood, or filter a frame?", "It ALWAYS learns from the incoming frame's Source MAC on ingress (recording VLAN, MAC, and port with a 300s timer), then inspects Destination MAC to forward (known unicast), flood (broadcast/unknown unicast), or filter (bad FCS or same-port hit).", "Learning and forwarding are strictly separated: Source MAC populates the table; Destination MAC selects the exit port.", "Core foundation for debugging every enterprise campus switching ticket.", "Evaluates whether the candidate avoids the classic misconception that switches learn from Destination MACs.", 2),
-        (obj_1_16, "What is the difference between a collision domain and a broadcast domain?", "A collision domain is a physical segment where simultaneous transmissions collide (broken up by every switch and router port). A broadcast domain is the logical scope reached by FF:FF:FF:FF:FF:FF frames (extended by switches in the same VLAN, broken up by routers and VLANs).", "One VLAN = one broadcast domain = one IP subnet, whereas each active full-duplex switch port is an isolated collision domain.", "Designing segmented enterprise campus networks and diagnosing broadcast storms vs. duplex mismatches.", "Distinguishes candidates with real architectural intuition from rote memorizers.", 3),
-        (obj_1_15, "How can you tell just by looking at a MAC address whether it is unicast, multicast, or broadcast?", "Inspect the least significant bit (I/G bit) of the first byte: if the second hex digit is even (0,2,4,6,8,A,C,E), it is unicast; if odd, it is multicast/broadcast. FF:FF:FF:FF:FF:FF is broadcast; 01:00:5E is IPv4 multicast; 33:33 is IPv6 multicast.", "Hardware NICs inspect this single bit in silicon to filter irrelevant multicast groups before interrupting the host CPU.", "Reading Wireshark captures and verifying OSPF/VRRP/HSRP multicast group frames on LAN segments.", "Tests deep binary/hex fluency with IEEE 802.3 addressing.", 4),
-        (obj_1_16, "A user on PC1 transfers a large file to a local server in the same VLAN on a neighboring switch. Does the traffic pass through the default gateway router?", "No - PC1 compares the server's IP against its subnet mask, resolves the server's MAC via ARP, and switches the frames directly across the Layer 2 trunk between the switches.", "The router is bypassed completely for intra-subnet traffic, preserving router CPU and WAN/core bandwidth.", "Troubleshooting east-west server traffic vs. north-south routed traffic in enterprise data centers.", "Confirms the candidate understands the exact boundary between Layer 2 switching and Layer 3 routing.", 5),
-        (obj_1_14, "Why is CSMA/CD no longer active on modern Gigabit Ethernet switch ports?", "Modern switched Ethernet uses full-duplex point-to-point links with separate transmit and receive paths, making physical collisions impossible.", "CSMA/CD was only required on legacy half-duplex shared coaxial or hub topologies.", "Validating interface health and diagnosing legacy half-duplex fallback issues.", "Checks modern operational understanding vs. outdated textbook definitions.", 6),
-        (obj_1_14, "What happens when one side of an Ethernet link is hardcoded to 100 Mbps Full-Duplex while the other side is set to Auto-Negotiate?", "A duplex mismatch occurs: the auto-negotiating side detects link speed (100 Mbps) but receives no negotiation pulses, so it defaults to half-duplex - causing late collisions and CRC errors.", "Always configure auto-negotiation on both sides, or hardcode both sides identically.", "One of the most frequent field issues when connecting switches to firewalls, ISP handoffs, or legacy appliances.", "Practical real-world troubleshooting awareness.", 7),
-        (obj_1_13, "What is unknown unicast flooding, and how can asymmetric routing trigger it in an enterprise network?", "When a switch receives a unicast frame whose Destination MAC is not in its CAM table, it floods it out all other ports in that VLAN. If asymmetric routing prevents return traffic from refreshing the switch's 300-second CAM entry while the router's 4-hour ARP cache remains active, continuous flooding occurs.", "Matching CAM aging timers to ARP timers or fixing asymmetric paths resolves the flooding.", "Data center and multi-core enterprise environments with HSRP/VRRP.", "Senior-level switching insight for junior/mid-level interviews.", 8),
-        (obj_1_13, "Compare Store-and-Forward switching and Cut-Through switching.", "Store-and-Forward buffers the entire frame and verifies the 4-byte FCS before forwarding, dropping bad frames and supporting asymmetric speeds. Cut-Through forwards immediately after reading the 6-byte Destination MAC for lower latency, but forwards corrupted frames.", "Campus access switches use Store-and-Forward; ultra-low-latency trading switches use Cut-Through.", "Selecting switch hardware profiles and diagnosing CRC error propagation.", "Evaluates understanding of switch ASIC forwarding pipelines.", 9),
-        (obj_1_15, "What do the two halves of a Burned-In MAC Address represent, and why is that useful during troubleshooting?", "The first 24 bits are the IEEE-assigned OUI (manufacturer) and the last 24 bits are the vendor-assigned NIC serial. Checking the OUI immediately identifies the device type (e.g., Cisco phone, VMware VM, HP printer) on a switch port.", "You can look up any OUI in `show mac address-table` to locate rogue equipment.", "Rapidly tracking down unknown devices on campus access closets.", "Tests practical operational use of MAC structure.", 10),
-        (obj_1_16, "Two PCs are connected to a hub plugged into switch port Gi0/1. PC1 sends a frame to PC2. What does the switch do with that frame?", "The switch filters (drops) the frame because PC2's MAC is learned on the exact same port (Gi0/1) on which the frame arrived.", "PC2 already received the frame directly over the shared hub segment.", "Legacy migration environments and understanding switch split-horizon behavior.", "Classic CCNA/interview logic test.", 11),
-        (obj_1_15, "How does a switch optimize IPv4/IPv6 multicast delivery instead of flooding multicast frames like broadcasts?", "By enabling IGMP Snooping (for IPv4) or MLD Snooping (for IPv6), which inspects host membership reports and forwards multicast streams only to ports with subscribed listeners.", "Without IGMP snooping, switches flood multicast frames across the entire VLAN.", "Supporting IPTV, digital signage, VoIP paging, and PXE OS imaging across campus VLANs.", "Demonstrates knowledge of multicast behavior at Layer 2.", 12),
-        (obj_1_13, "What does a MAC flap alert (`%SW_MATM-4-MACFLAP_NOTIF`) indicate on a Cisco switch?", "The switch is rapidly receiving frames with the same Source MAC on two different interfaces - caused by either a Layer 2 switching loop or two devices configured with a duplicate MAC address.", "Inspecting the two flapping ports immediately pinpoints the loop or misconfigured VM/NIC.", "High-priority incident response during LAN instability.", "Tests log interpretation and root-cause deduction.", 13),
-        (obj_1_16, "Why are Ethernet frames capped at a 1500-byte standard payload MTU, and when do engineers enable Jumbo Frames?", "1500 bytes balances serialization delay, buffer memory, and error-retransmission cost on shared/mixed networks. Jumbo frames (9000 bytes) are enabled in isolated storage/data center networks (iSCSI, vMotion) to reduce CPU interrupt overhead.", "Every single switch and router interface along the path must support the higher MTU or packets will fragment or drop.", "Data center storage fabric design and MTU black-hole troubleshooting.", "Checks understanding of MTU trade-offs.", 14),
-        (obj_1_14, "What happens to a 28-byte ARP packet when encapsulated inside an Ethernet frame?", "The transmitting NIC adds 18 bytes of zero-padding to the payload to reach the 46-byte minimum payload requirement, producing a valid 64-byte Ethernet frame.", "Frames shorter than 64 bytes are discarded by receiving switches as collision runts.", "Interpreting Wireshark frame sizes accurately.", "Tests precision on minimum frame size rules.", 15),
-        (obj_1_16, "Why do Layer 2 broadcast storms crash switches so quickly compared to Layer 3 routing loops?", "IPv4 packets carry an 8-bit TTL field that decrements at every router hop and drops at 0, whereas Ethernet Layer 2 headers have NO TTL field - so looped frames circulate infinitely at wire speed.", "Spanning Tree Protocol (STP) is mandatory to break physical Layer 2 loops.", "Campus switching architecture and loop prevention.", "Tests fundamental difference between Layer 2 and Layer 3 headers.", 16),
-        (obj_1_13, "When a host unplugs from port Gi0/3 and plugs into Gi0/19, does it lose connectivity for 5 minutes until the old CAM entry expires?", "No - the moment the host transmits its first frame on Gi0/19, the switch updates the CAM table binding from Gi0/3 to Gi0/19 immediately.", "The 300-second aging timer only applies when a host goes completely silent.", "Supporting mobile laptops and docking stations across office floors.", "Eliminates a common misconception about CAM aging.", 17),
-        (obj_1_16, "If you connect five 24-port switches together in a single default VLAN with no router, how many broadcast domains and collision domains do you have?", "1 single broadcast domain across all 5 switches, and 1 collision domain per active physical link (every host link plus the 4 inter-switch links).", "Adding switches expands the broadcast domain unless VLANs or routers segment it.", "Evaluating flat legacy networks prior to VLAN segmentation.", "Tests domain counting accuracy.", 18),
-        (obj_1_14, "Which IEEE 802.3 standards correspond to 100BASE-TX, 1000BASE-T, 1000BASE-SX/LX, and 10GBASE-SR/LR?", "802.3u = 100BASE-TX; 802.3ab = 1000BASE-T; 802.3z = 1000BASE-SX/LX; 802.3ae = 10GBASE-SR/LR.", "Knowing standard numbers helps when reading transceiver datasheets and RFPs.", "Hardware procurement and fiber/copper uplink planning.", "Standard CCNA technical breadth check.", 19),
-        (obj_1_1, "Which Cisco IOS CLI commands would you run first to verify Layer 2 switching health on an access switch?", "`show interfaces status` (link, VLAN, speed, duplex), `show mac address-table` (CAM learning), `show interfaces counters errors` (CRC/runts/collisions), and `show spanning-tree` (loop prevention state).", "These four commands verify Layer 1 physical signaling, Layer 2 framing, CAM learning, and STP forwarding in under 30 seconds.", "Daily Tier-1/Tier-2 network operations.", "Verifies hands-on CLI readiness.", 20),
+        (obj_1_14, "Walk me through the fields of an Ethernet II frame and their byte sizes.", "Preamble (7B) + SFD (1B) + Destination MAC (6B) + Source MAC (6B) + EtherType (2B) + Payload (46-1500B) + FCS (4B). Standard untagged frame length is 64 to 1518 bytes.", ["Destination MAC precedes Source MAC for low-latency ASIC CAM lookup", "Minimum 64B frame prevents collision runts", "4B CRC-32 FCS drops corrupted frames"], ["What changes when an 802.1Q VLAN tag is inserted?", "Why do Wireshark captures show 60 bytes instead of 64 bytes?"], 1),
+        (obj_1_13, "How does a Layer 2 switch build its MAC address table and decide whether to forward, flood, or filter a frame?", "It ALWAYS learns from the incoming frame's Source MAC on ingress (recording VLAN, MAC, and port with a 300s timer), then inspects Destination MAC to forward (known unicast), flood (broadcast/unknown unicast), or filter (bad FCS or same-port hit).", ["Learn on Source MAC (Ingress)", "Forward/Flood/Filter on Destination MAC (Egress)", "300-second aging timer resets on every frame"], ["What happens if a host moves from Gi0/1 to Gi0/8?", "What happens when two hosts share a hub on a single switch port?"], 2),
+        (obj_1_16, "What is the difference between a collision domain and a broadcast domain?", "A collision domain is a physical segment where simultaneous transmissions collide (broken up by every switch and router port). A broadcast domain is the logical scope reached by FF:FF:FF:FF:FF:FF frames (extended by switches in the same VLAN, broken up by routers and VLANs).", ["1 Switch Port = 1 Collision Domain", "1 VLAN = 1 Broadcast Domain = 1 IP Subnet", "Routers terminate Layer 2 broadcasts"], ["How many collision and broadcast domains exist on a 24-port switch with 2 VLANs?", "Why do full-duplex links have zero collisions?"], 3),
+        (obj_1_15, "How can you tell just by looking at a MAC address whether it is unicast, multicast, or broadcast?", "Inspect the least significant bit (I/G bit) of the first byte: if the second hex digit is even (0,2,4,6,8,A,C,E), it is unicast; if odd, it is multicast/broadcast. FF:FF:FF:FF:FF:FF is broadcast; 01:00:5E is IPv4 multicast; 33:33 is IPv6 multicast.", ["I/G bit = 0 (even 2nd hex digit) -> Unicast", "01:00:5E -> IPv4 Multicast (low 23 bits)", "33:33 -> IPv6 Multicast (low 32 bits)"], ["Why do 32 IPv4 multicast addresses map to the same 01:00:5E MAC?", "What is the U/L bit in byte 0?"], 4),
+        (obj_1_16, "A user on PC1 transfers a large file to a local server in the same VLAN on a neighboring switch. Does the traffic pass through the default gateway router?", "No - PC1 compares the server's IP against its subnet mask, resolves the server's MAC via ARP, and switches the frames directly across the Layer 2 trunk between the switches.", ["Same subnet -> ARP for target host MAC", "Layer 2 switches forward end-to-end without rewriting MACs", "Router is completely bypassed"], ["When does PC1 use the default gateway's MAC as Destination MAC?", "What changes in the frame header if the server is in a different VLAN?"], 5),
+        (obj_1_14, "Why is CSMA/CD no longer active on modern Gigabit Ethernet switch ports?", "Modern switched Ethernet uses full-duplex point-to-point links with separate transmit and receive paths, making physical collisions impossible.", ["Separate TX and RX pairs prevent simultaneous collision", "CSMA/CD applies only to half-duplex shared hubs/coax"], ["What happens if one end is hardcoded to full-duplex and the other to auto-negotiate?"], 6),
+        (obj_1_14, "What happens when one side of an Ethernet link is hardcoded to 100 Mbps Full-Duplex while the other side is set to Auto-Negotiate?", "A duplex mismatch occurs: the auto-negotiating side detects link speed (100 Mbps) but receives no negotiation pulses, so it defaults to half-duplex - causing late collisions and CRC errors.", ["Auto-negotiation falls back to half-duplex without negotiation pulses", "Late collisions increment on the half-duplex side; FCS/CRC errors increment on the full-duplex side"], ["How do you fix a duplex mismatch cleanly?"], 7),
+        (obj_1_13, "What is unknown unicast flooding, and how can asymmetric routing trigger it in an enterprise network?", "When a switch receives a unicast frame whose Destination MAC is not in its CAM table, it floods it out all other ports in that VLAN. If asymmetric routing prevents return traffic from refreshing the switch's 300-second CAM entry while the router's 4-hour ARP cache remains active, continuous flooding occurs.", ["300s default CAM aging vs. 14,400s (4h) Cisco ARP cache", "Asymmetric paths starve the switch of return Source MAC frames"], ["How can you remediate asymmetric unknown unicast flooding?"], 8),
+        (obj_1_13, "Compare Store-and-Forward switching and Cut-Through switching.", "Store-and-Forward buffers the entire frame and verifies the 4-byte FCS before forwarding, dropping bad frames and supporting asymmetric speeds. Cut-Through forwards immediately after reading the 6-byte Destination MAC for lower latency, but forwards corrupted frames.", ["Store-and-Forward checks full CRC-32 FCS", "Cut-Through optimizes data-center latency but passes bad FCS frames"], ["Why is Store-and-Forward mandatory between 1 Gbps and 10 Gbps ports?"], 9),
+        (obj_1_15, "What do the two halves of a Burned-In MAC Address represent, and why is that useful during troubleshooting?", "The first 24 bits are the IEEE-assigned OUI (manufacturer) and the last 24 bits are the vendor-assigned NIC serial. Checking the OUI immediately identifies the device type (e.g., Cisco phone, VMware VM, HP printer) on a switch port.", ["First 24 bits = OUI", "Last 24 bits = Vendor NIC serial"], ["Where do you look up the OUI in Cisco IOS?"], 10),
+        (obj_1_16, "Two PCs are connected to a hub plugged into switch port Gi0/1. PC1 sends a frame to PC2. What does the switch do with that frame?", "The switch filters (drops) the frame because PC2's MAC is learned on the exact same port (Gi0/1) on which the frame arrived.", ["Same-port CAM hit triggers frame filtering", "PC2 already saw the frame on the hub segment"], ["Does the switch still update PC1's 300s aging timer on Gi0/1?"], 11),
+        (obj_1_15, "How does a switch optimize IPv4/IPv6 multicast delivery instead of flooding multicast frames like broadcasts?", "By enabling IGMP Snooping (for IPv4) or MLD Snooping (for IPv6), which inspects host membership reports and forwards multicast streams only to ports with subscribed listeners.", ["IGMP snooping tracks host group joins/leaves", "Prevents multicast video/imaging from saturating unrelated ports"], ["What happens to multicast traffic if IGMP snooping is disabled?"], 12),
+        (obj_1_13, "What does a MAC flap alert (`%SW_MATM-4-MACFLAP_NOTIF`) indicate on a Cisco switch?", "The switch is rapidly receiving frames with the same Source MAC on two different interfaces - caused by either a Layer 2 switching loop or two devices configured with a duplicate MAC address.", ["Duplicate MAC or unblocked L2 switching loop", "CAM port binding oscillates between two interfaces"], ["Which command shows the flapping MAC and ports?"], 13),
+        (obj_1_16, "Why are Ethernet frames capped at a 1500-byte standard payload MTU, and when do engineers enable Jumbo Frames?", "1500 bytes balances serialization delay, buffer memory, and error-retransmission cost on shared/mixed networks. Jumbo frames (9000 bytes) are enabled in isolated storage/data center networks (iSCSI, vMotion) to reduce CPU interrupt overhead.", ["Standard MTU = 1500B (1518B untagged frame)", "Jumbo MTU = 9000B requires end-to-end support on every hop"], ["What happens if one switch in the path lacks Jumbo Frame MTU support?"], 14),
+        (obj_1_14, "What happens to a 28-byte ARP packet when encapsulated inside an Ethernet frame?", "The transmitting NIC adds 18 bytes of zero-padding to the payload to reach the 46-byte minimum payload requirement, producing a valid 64-byte Ethernet frame.", ["Minimum Ethernet payload = 46 bytes", "Minimum Ethernet frame = 64 bytes"], ["How does a switch classify a frame shorter than 64 bytes?"], 15),
+        (obj_1_16, "Why do Layer 2 broadcast storms crash switches so quickly compared to Layer 3 routing loops?", "IPv4 packets carry an 8-bit TTL field that decrements at every router hop and drops at 0, whereas Ethernet Layer 2 headers have NO TTL field - so looped frames circulate infinitely at wire speed.", ["Ethernet has no TTL field", "STP/RSTP blocks redundant physical paths to prevent storms"], ["What additional safeguard rate-limits broadcasts on access ports?"], 16),
+        (obj_1_13, "When a host unplugs from port Gi0/3 and plugs into Gi0/19, does it lose connectivity for 5 minutes until the old CAM entry expires?", "No - the moment the host transmits its first frame on Gi0/19, the switch updates the CAM table binding from Gi0/3 to Gi0/19 immediately.", ["New ingress Source MAC overwrites old port binding immediately", "300s timer only applies to silent hosts"], ["How does port-security affect moving a host to a new port?"], 17),
+        (obj_1_16, "If you connect five 24-port switches together in a single default VLAN with no router, how many broadcast domains and collision domains do you have?", "1 single broadcast domain across all 5 switches, and 1 collision domain per active physical link (every host link plus the 4 inter-switch links).", ["Switches in same VLAN share 1 broadcast domain", "Each active point-to-point link is 1 collision domain"], ["How many broadcast domains would exist if you split the users across 4 VLANs?"], 18),
+        (obj_1_14, "Which IEEE 802.3 standards correspond to 100BASE-TX, 1000BASE-T, 1000BASE-SX/LX, and 10GBASE-SR/LR?", "802.3u = 100BASE-TX; 802.3ab = 1000BASE-T; 802.3z = 1000BASE-SX/LX; 802.3ae = 10GBASE-SR/LR.", ["802.3u = 100M copper", "802.3ab = 1G copper (4 pairs)", "802.3z = 1G fiber", "802.3ae = 10G fiber"], ["What is the max UTP cable distance for 1000BASE-T?"], 19),
+        (obj_1_1, "Which Cisco IOS CLI commands would you run first to verify Layer 2 switching health on an access switch?", "`show interfaces status` (link, VLAN, speed, duplex), `show mac address-table` (CAM learning), `show interfaces counters errors` (CRC/runts/collisions), and `show spanning-tree` (loop prevention state).", ["show interfaces status", "show mac address-table", "show interfaces counters errors", "show spanning-tree"], ["Which command clears dynamic MAC entries?"], 20),
     ]
 
-    for obj, q, ans, exp, ent, eval_note, order in interview_qs:
+    for obj, q, ans, points, probes, order in interview_qs:
         db.add(
             AcademyInterviewQuestion(
                 domain_id=domain.id,
                 objective_id=obj.id,
                 question=q,
-                sample_answer=ans,
-                technical_explanation=exp,
-                enterprise_context=ent,
-                interviewer_evaluating=eval_note,
+                ideal_answer=ans,
+                key_talking_points_json=points,
+                follow_up_probes_json=probes,
+                seniority_level="NOC_L1_L2",
                 display_order=45 + order,
             )
         )
 
     cheat_sheets = [
         (
-            "d1-s4-cs1-ethernet-quick-reference",
             "Ethernet Quick Reference (IEEE 802.3)",
+            "ETHERNET_STANDARDS",
             obj_1_14,
             """| Standard | Name | Speed | Media & Max Distance | Pairs / Wavelength |
 |---|---|---|---|---|
@@ -1239,21 +1292,23 @@ Bringing everything together: trace a complete **enterprise Ethernet packet jour
 | **802.3z** | 1000BASE-SX / LX | 1 Gbps | MMF (550 m) / SMF (5 km) | 850 nm / 1310 nm |
 | **802.3ae** | 10GBASE-SR / LR | 10 Gbps | OM3/4 MMF (300-400 m) / SMF (10 km) | 850 nm / 1310 nm |
 | **802.3an** | 10GBASE-T | 10 Gbps | Cat6a UTP - **100 m** | All 4 pairs |""",
+            [{"command": "show interfaces status", "purpose": "Verify port link state, VLAN, duplex, speed, and transceiver media type"}],
             12,
         ),
         (
-            "d1-s4-cs2-frame-structure-reference",
             "Ethernet II Frame Structure Reference",
+            "FRAME_FORMAT",
             obj_1_14,
             """- **Field Order:** `Preamble (7B) | SFD (1B) | Dst MAC (6B) | Src MAC (6B) | EtherType (2B) | Payload (46-1500B) | FCS (4B)`
 - **Valid Frame Size (Dst MAC through FCS):** `64 to 1518 bytes` (`1522 bytes` with 4B 802.1Q VLAN tag).
 - **Common EtherTypes:** `0x0800` = IPv4 | `0x0806` = ARP | `0x86DD` = IPv6 | `0x8100` = 802.1Q VLAN Tag.
 - **Errors:** `< 64B` = Runt | `> 1518B` (untagged) = Giant | Bad CRC-32 = FCS Error (Dropped).""",
+            [{"command": "show interfaces counters errors", "purpose": "Check runts, giants, CRC/FCS errors, and collisions"}],
             13,
         ),
         (
-            "d1-s4-cs3-mac-address-reference",
             "MAC Address & Traffic Type Reference",
+            "MAC_ADDRESSING",
             obj_1_15,
             """- **Length:** `48 bits` = `6 bytes` = `12 hex digits` (`001A.2B3C.4D5E` or `00:1A:2B:3C:4D:5E`).
 - **Structure:** First `24 bits` = **OUI** (Vendor) | Last `24 bits` = **Vendor-Assigned NIC Serial**.
@@ -1261,60 +1316,67 @@ Bringing everything together: trace a complete **enterprise Ethernet packet jour
 - **Broadcast:** `FF:FF:FF:FF:FF:FF` (All 48 bits = `1`).
 - **IPv4 Multicast:** `01:00:5E:00:00:00` - `01:00:5E:7F:FF:FF` (maps low 23 bits).
 - **IPv6 Multicast:** `33:33:xx:xx:xx:xx` (maps low 32 bits).""",
+            [{"command": "show interfaces | include bia", "purpose": "Display burned-in MAC address on a Cisco interface"}],
             14,
         ),
         (
-            "d1-s4-cs4-switching-quick-guide",
             "Layer 2 Switching & CAM Decision Quick Guide",
+            "SWITCHING_LOGIC",
             obj_1_13,
             """| Step | Inspection Target | Switch Action |
 |---|---|---|
 | **1. Integrity** | Frame length & 4B FCS | Drop if `< 64B`, `> MTU`, or bad CRC-32. |
 | **2. Learning** | **Source MAC** (Ingress) | Add/update `(VLAN, SrcMAC, Ingress Port)` in CAM; reset **300s** aging timer. |
 | **3. Forwarding** | **Destination MAC** | **Known Unicast (Other Port):** Forward out 1 port.<br>**Known Unicast (Same Port):** Filter/Drop.<br>**Broadcast / Unknown Unicast:** Flood all active same-VLAN ports except ingress. |""",
+            [{"command": "show mac address-table", "purpose": "Inspect learned dynamic and static MAC bindings per VLAN and port"}],
             15,
         ),
         (
-            "d1-s4-cs5-broadcast-reference",
             "Broadcast Domain & Flooding Reference",
+            "BROADCAST_DOMAINS",
             obj_1_16,
             """- **Broadcast Frame:** `DstMAC = FF:FF:FF:FF:FF:FF` (used by **ARP** & **DHCP**).
 - **Flooding Formula:** `Exit Ports = Active Ports in Ingress VLAN - 1 (Ingress Port)`.
 - **What Extends a Broadcast Domain:** Hubs, repeaters, and Layer 2 switches in the **same VLAN**.
 - **What Terminates a Broadcast Domain:** **Routers (Layer 3 interfaces)** and **VLAN boundaries**.
 - **Golden Rule:** `1 Broadcast Domain = 1 VLAN = 1 IP Subnet`.""",
+            [{"command": "show vlan brief", "purpose": "Verify VLAN segmentation and active ports per broadcast domain"}],
             16,
         ),
         (
-            "d1-s4-cs6-collision-domain-guide",
             "Collision Domain & Duplex Troubleshooting Guide",
+            "COLLISION_DOMAINS",
             obj_1_16,
             """- **Hub (Layer 1):** **1 shared collision domain** across all ports (Half-Duplex, CSMA/CD active).
 - **Switch / Router:** **1 separate collision domain per active port** (Full-Duplex = 0 collisions, CSMA/CD disabled).
 - **Hub Connected to Switch Port:** The hub and all its attached PCs count as **1 collision domain**.
 - **CLI T-Shoot:** `show interfaces status` + `show interfaces counters errors` (any collisions/late collisions = duplex mismatch or hub).""",
+            [{"command": "show interfaces | include duplex|collisions", "purpose": "Verify negotiated duplex mode and collision counters"}],
             17,
         ),
     ]
 
-    for slug, title, obj, md, order in cheat_sheets:
+    for title, cat, obj, md, cmds, order in cheat_sheets:
         db.add(
             AcademyCheatSheet(
                 domain_id=domain.id,
                 objective_id=obj.id,
-                slug=slug,
                 title=title,
+                category=cat,
                 content_markdown=md,
+                reference_tables_json=[],
+                ios_commands_json=cmds,
                 display_order=order,
             )
         )
 
-    exam_s4 = AcademyExam(
+    exam_s4 = AcademyDomainExam(
         domain_id=domain.id,
         title="D1-S4 Section Quiz & Small Office Ethernet Capstone (Ethernet Explorer I)",
-        description="40-question Boson-grade assessment covering Ethernet standards, framing, MAC addressing, switch CAM learning/forwarding, collision/broadcast domains, and a 10-user 2-switch 1-router capstone network.",
         time_limit_minutes=55,
-        passing_score_percent=80.0,
+        passing_score_pct=80.0,
+        question_count=40,
+        is_published=True,
     )
     db.add(exam_s4)
     await db.flush()
@@ -1410,7 +1472,7 @@ Bringing everything together: trace a complete **enterprise Ethernet packet jour
         "objectives": ["1.1", "1.13", "1.14", "1.15", "1.16"],
         "lessons": len(lessons_spec),
         "diagrams": len(diagrams),
-        "knowledge_checks": sum(len(x[6]) for x in lessons_spec),
+        "knowledge_checks": sum(len(x[8]) for x in lessons_spec),
         "flashcards": len(flashcards_data),
         "guided_labs": len(guided_labs),
         "troubleshooting_labs": len(tshoot_labs),
@@ -1422,9 +1484,9 @@ Bringing everything together: trace a complete **enterprise Ethernet packet jour
     }
 
 
-async def main():
+async def main() -> None:
     async with AsyncSessionLocal() as db:
-        result = await seed_d1_s4(db)
+        result = await seed_domain_1_section_4(db)
         print(result)
 
 
