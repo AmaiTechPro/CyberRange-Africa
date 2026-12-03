@@ -38,12 +38,15 @@ export default function Navbar() {
 
   if (isPublicPage) return null;
 
-  const dashboardHref =
-    user?.role === "ADMIN"
-      ? "/dashboard/admin"
-      : user?.role === "INSTRUCTOR"
-      ? "/dashboard/instructor"
-      : "/dashboard/student";
+  const role = (user?.role || "").toLowerCase();
+  const isAdmin = role === "admin";
+  const isInstructor = role === "instructor";
+
+  const dashboardHref = isAdmin
+    ? "/dashboard/admin"
+    : isInstructor
+    ? "/dashboard/instructor"
+    : "/dashboard/student";
 
   const handleLogout = () => {
     localStorage.removeItem("cr_token");
@@ -56,91 +59,111 @@ export default function Navbar() {
     <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
         <div className="flex items-center gap-6">
-          <Link href="/academy" className="flex items-center gap-2 font-bold text-slate-100">
+          <Link href={isAdmin ? "/dashboard/admin" : "/academy"} className="flex items-center gap-2 font-bold text-slate-100">
             <AcademyLogo size={30} />
-            <span className="tracking-tight">CyberRange <span className="text-emerald-400">Learning Center</span></span>
+            <span className="tracking-tight">
+              CyberRange <span className="text-emerald-400">{isAdmin ? "Governance" : "Learning Center"}</span>
+            </span>
           </Link>
-          <nav className="hidden md:flex items-center gap-2 text-xs">
-            <Link
-              href="/academy"
-              className={`px-2.5 py-1.5 rounded-md transition ${
-                pathname === "/academy" || pathname?.startsWith("/academy/module")
-                  ? "bg-emerald-500/15 text-emerald-400 font-semibold"
-                  : "text-slate-300 hover:text-white"
-              }`}
-            >
-              CCNA Academy
-            </Link>
-            <Link
-              href="/academy/troubleshooting"
-              className={`px-2.5 py-1.5 rounded-md transition ${
-                pathname === "/academy/troubleshooting"
-                  ? "bg-amber-500/15 text-amber-300 font-semibold"
-                  : "text-slate-400 hover:text-slate-100"
-              }`}
-            >
-              Troubleshoot
-            </Link>
-            <Link
-              href="/academy/capstone"
-              className={`px-2.5 py-1.5 rounded-md transition ${
-                pathname === "/academy/capstone"
-                  ? "bg-emerald-500/15 text-emerald-400 font-semibold"
-                  : "text-slate-400 hover:text-slate-100"
-              }`}
-            >
-              Capstone
-            </Link>
-            <Link
-              href="/academy/leaderboard"
-              className={`px-2.5 py-1.5 rounded-md transition ${
-                pathname === "/academy/leaderboard"
-                  ? "bg-slate-800 text-amber-400 font-semibold"
-                  : "text-slate-400 hover:text-slate-100"
-              }`}
-            >
-              Leaderboard
-            </Link>
-            <Link
-              href={dashboardHref}
-              className={`px-2.5 py-1.5 rounded-md transition ${
-                pathname?.startsWith("/dashboard")
-                  ? "bg-slate-800 text-emerald-400 font-medium"
-                  : "text-slate-400 hover:text-slate-100"
-              }`}
-            >
-              Lab Sandbox
-            </Link>
-            {(user?.role === "INSTRUCTOR" || user?.role === "ADMIN") && (
+
+          {isAdmin ? (
+            <nav className="hidden md:flex items-center gap-2 text-xs">
               <Link
-                href="/academy/instructor"
+                href="/dashboard/admin"
+                className="px-2.5 py-1.5 rounded-md bg-emerald-500/15 text-emerald-400 font-semibold transition"
+              >
+                Control Plane
+              </Link>
+              <Link
+                href="/dashboard/admin#faculty-governance"
+                className="px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white transition"
+              >
+                Faculty &amp; Tracks
+              </Link>
+              <Link
+                href="/dashboard/admin#catalog-builder"
+                className="px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white transition"
+              >
+                Course Catalog
+              </Link>
+              <Link
+                href="/dashboard/admin#security-audit"
+                className="px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white transition"
+              >
+                Security Audit
+              </Link>
+            </nav>
+          ) : (
+            <nav className="hidden md:flex items-center gap-2 text-xs">
+              <Link
+                href="/academy"
                 className={`px-2.5 py-1.5 rounded-md transition ${
-                  pathname === "/academy/instructor"
-                    ? "bg-sky-500/15 text-sky-300 font-semibold"
-                    : "text-sky-400 hover:text-sky-300"
+                  pathname === "/academy" || pathname?.startsWith("/academy/module")
+                    ? "bg-emerald-500/15 text-emerald-400 font-semibold"
+                    : "text-slate-300 hover:text-white"
                 }`}
               >
-                Instructor
+                Academic Tracks
               </Link>
-            )}
-            <Link
-              href="/profile"
-              className={`px-2.5 py-1.5 rounded-md transition ${
-                pathname === "/profile"
-                  ? "bg-slate-800 text-emerald-400 font-medium"
-                  : "text-slate-400 hover:text-slate-100"
-              }`}
-            >
-              Credentials
-            </Link>
-          </nav>
+              <Link
+                href="/academy/troubleshooting"
+                className={`px-2.5 py-1.5 rounded-md transition ${
+                  pathname === "/academy/troubleshooting"
+                    ? "bg-amber-500/15 text-amber-300 font-semibold"
+                    : "text-slate-400 hover:text-slate-100"
+                }`}
+              >
+                Troubleshoot
+              </Link>
+              <Link
+                href="/academy/capstone"
+                className={`px-2.5 py-1.5 rounded-md transition ${
+                  pathname === "/academy/capstone"
+                    ? "bg-emerald-500/15 text-emerald-400 font-semibold"
+                    : "text-slate-400 hover:text-slate-100"
+                }`}
+              >
+                Capstone
+              </Link>
+              <Link
+                href="/academy/leaderboard"
+                className={`px-2.5 py-1.5 rounded-md transition ${
+                  pathname === "/academy/leaderboard"
+                    ? "bg-slate-800 text-amber-400 font-semibold"
+                    : "text-slate-400 hover:text-slate-100"
+                }`}
+              >
+                Leaderboard
+              </Link>
+              <Link
+                href={dashboardHref}
+                className={`px-2.5 py-1.5 rounded-md transition ${
+                  pathname?.startsWith("/dashboard")
+                    ? "bg-slate-800 text-emerald-400 font-medium"
+                    : "text-slate-400 hover:text-slate-100"
+                }`}
+              >
+                {isInstructor ? "Faculty Console" : "Lab Sandbox"}
+              </Link>
+              <Link
+                href="/profile"
+                className={`px-2.5 py-1.5 rounded-md transition ${
+                  pathname === "/profile"
+                    ? "bg-slate-800 text-emerald-400 font-medium"
+                    : "text-slate-400 hover:text-slate-100"
+                }`}
+              >
+                Credentials
+              </Link>
+            </nav>
+          )}
         </div>
 
         <div className="flex items-center gap-3">
           {user && (
             <div className="hidden lg:flex items-center gap-2 text-xs">
               <span className="text-slate-300 font-medium">{user.full_name}</span>
-              <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-semibold">
+              <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-semibold uppercase">
                 {user.role}
               </span>
             </div>

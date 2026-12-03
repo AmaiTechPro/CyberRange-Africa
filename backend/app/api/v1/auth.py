@@ -55,6 +55,17 @@ async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends
     if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
 
+    if getattr(user, "instructor_status", "none") == "pending":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your Instructor application is pending Platform Administrator approval. Sign-in will activate once approved.",
+        )
+    if getattr(user, "instructor_status", "none") == "rejected":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your Instructor access has been declined or suspended by the Platform Administrator.",
+        )
+
     token = create_access_token(subject=str(user.id), role=user.role.value)
     db.add(AuditLog(
         user_id=user.id,

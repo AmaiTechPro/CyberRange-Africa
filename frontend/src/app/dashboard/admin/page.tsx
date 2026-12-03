@@ -14,21 +14,6 @@ export default function AdminDashboard() {
   const [terminatingId, setTerminatingId] = useState<string | null>(null);
   const [syncInput, setSyncInput] = useState("");
   const [syncing, setSyncing] = useState(false);
-  const [selectedCourseInstructor, setSelectedCourseInstructor] = useState<Record<string, string>>({});
-  const reviewInstructor = async (userId: string, decision: "approve" | "reject") => {
-    try { await api.post(`/admin/instructors/${userId}/review?decision=${decision}`); setBanner({ type: "ok", text: `Instructor ${decision}d.` }); loadData(); } catch (e: any) { setBanner({ type: "err", text: e?.response?.data?.detail || "Failed." }); }
-  };
-  const assignCourseInstructor = async (slug: string) => {
-    const id = selectedCourseInstructor[slug] || data?.approved_instructors?.[0]?.id;
-    if (!id) return;
-    try { await api.post("/admin/courses/assign-instructor", { course_slug: slug, instructor_id: id, is_default: false }); setBanner({ type: "ok", text: "Course instructor assigned." }); loadData(); } catch (e: any) { setBanner({ type: "err", text: e?.response?.data?.detail || "Failed." }); }
-  };
-  const removeCourseInstructor = async (slug: string, id: string) => {
-    try { await api.delete(`/admin/courses/${slug}/instructors/${id}`); setBanner({ type: "ok", text: "Instructor removed." }); loadData(); } catch (e: any) { setBanner({ type: "err", text: e?.response?.data?.detail || "Failed." }); }
-  };
-  const assignLabInstructor = async (labId: string, id: string) => {
-    try { await api.patch(`/admin/labs/${labId}/instructor`, { instructor_id: id || null }); setBanner({ type: "ok", text: "Lab instructor updated." }); loadData(); } catch (e: any) { setBanner({ type: "err", text: e?.response?.data?.detail || "Failed." }); }
-  };
 
   const loadData = () =>
     api
