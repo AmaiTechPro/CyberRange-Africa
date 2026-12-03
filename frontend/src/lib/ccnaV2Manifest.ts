@@ -310,8 +310,6 @@ export function buildSectionWorkspaceHref(sectionId: string, tab?: string): stri
   const domainSlug = DOMAIN_REGISTRY[sec.domain].slug;
   const base = `/academy/ccna-v2/domain/${domainSlug}/section/${sec.slug}/workspace`;
   return tab ? `${base}?tab=${encodeURIComponent(tab)}` : base;
-}/section/${sec.slug}/workspace`;
-}
 
 export function buildSectionHref(sectionId: string): string {
   const normalized = normalizeSectionKey(sectionId) || "D1-S1";
