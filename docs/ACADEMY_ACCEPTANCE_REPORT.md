@@ -1,11 +1,11 @@
 # CyberRange Academy — Acceptance Suite & Architecture Audit Report
 
-- **Execution Timestamp:** 2026-12-03T10:36:43.292Z
+- **Execution Timestamp:** 2026-12-03T10:50:00.793Z
 - **Overall Gate Status:** PASS (ALL 6 AUDITS VERIFIED)
 - **Domains Verified:** 6 / 6 (Exam Weight Sum: 100%)
 - **Sections Verified:** 55 / 55
 - **Cross-Section Content Leaks:** 0
-- **Unique Simulators Verified:** 4
+- **Unique Simulators Verified:** 12
 - **Unique Section Badges Verified:** 55
 
 ## 1. Validation Summary
@@ -25,7 +25,15 @@
 | `EthernetFrameVisualizer` | `D1-S4` | `D1` | Blocked (0 leaks) |
 | `MacLearningSimulator` | `D1-S4` | `D1` | Blocked (0 leaks) |
 | `IPv4MasteryStudio` | `D1-S5` | `D1` | Blocked (0 leaks) |
-| `IPv6AddressStudio` | `D1-S6` | `D1` | Blocked (0 leaks) |
+| `IPv6AddressExplorer` | `D1-S6` | `D1` | Blocked (0 leaks) |
+| `IPv6CompressionTrainer` | `D1-S6` | `D1` | Blocked (0 leaks) |
+| `IPv6ExpansionTrainer` | `D1-S6` | `D1` | Blocked (0 leaks) |
+| `EUI64Generator` | `D1-S6` | `D1` | Blocked (0 leaks) |
+| `NeighborDiscoveryVisualizer` | `D1-S6` | `D1` | Blocked (0 leaks) |
+| `SLAACSimulator` | `D1-S6` | `D1` | Blocked (0 leaks) |
+| `IPv6PacketAnalyzer` | `D1-S6` | `D1` | Blocked (0 leaks) |
+| `DualStackExplorer` | `D1-S6` | `D1` | Blocked (0 leaks) |
+| `IPv6RouteVisualizer` | `D1-S6` | `D1` | Blocked (0 leaks) |
 
 ## 3. Routing Consistency Audit (Next.js App Router)
 
@@ -46,7 +54,7 @@
 | `D1-S3` | `D1` | OSI and TCP/IP Models | 1.3 | 175 | Protocol Stack Analyst I | IMPLEMENTED |
 | `D1-S4` | `D1` | Ethernet Fundamentals | 1.3, 1.4 | 225 | Ethernet Explorer I | IMPLEMENTED |
 | `D1-S5` | `D1` | IPv4 Mastery Studio | 1.6, 1.7, 1.8, 1.9 | 300 | IPv4 Architect I | IMPLEMENTED |
-| `D1-S6` | `D1` | IPv6 Mastery Studio | 1.8, 1.9 | 275 | IPv6 Architect I | MANIFEST_READY |
+| `D1-S6` | `D1` | IPv6 Mastery Studio | 1.8, 1.9, 1.10 | 275 | IPv6 Architect I | IMPLEMENTED |
 | `D1-S7` | `D1` | ARP and ICMP | 1.4, 1.6 | 150 | Neighbor Discovery Specialist | MANIFEST_READY |
 | `D1-S8` | `D1` | TCP and UDP | 1.5 | 200 | Transport Layer Analyst | MANIFEST_READY |
 | `D1-S9` | `D1` | Common Network Protocols | 1.5, 4.0 | 150 | Core Protocol Operator | MANIFEST_READY |

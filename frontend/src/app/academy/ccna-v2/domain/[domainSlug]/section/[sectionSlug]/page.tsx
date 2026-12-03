@@ -10,6 +10,7 @@ import {
   SECTION_REGISTRY,
 } from "@/lib/ccnaV2Manifest";
 import { IPv4MasteryStudio } from "@/components/academy/IPv4MasteryStudio";
+import { D1S6CompleteWorkbenchSuite } from "@/components/academy/D1S6IPv6Workbenches";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -138,6 +139,9 @@ export default function IsolatedCcnaV2SectionPage() {
       {/* Section-Scoped Simulators ONLY */}
       {section.simulators.includes("IPv4MasteryStudio") && (
         <IPv4MasteryStudio key={`isolated-sim-${section.id}`} />
+      )}
+      {section.id === "D1-S6" && (
+        <D1S6CompleteWorkbenchSuite key="isolated-sim-d1-s6-suite" />
       )}
 
       {section.simulators.length === 0 && (

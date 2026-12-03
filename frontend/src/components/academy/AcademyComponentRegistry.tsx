@@ -4,6 +4,17 @@ import React from "react";
 import { AcademyRenderingEngine } from "./AcademyRenderingEngine";
 import { IPv4MasteryStudio } from "./IPv4MasteryStudio";
 import {
+  IPv6AddressExplorer,
+  IPv6CompressionTrainer,
+  IPv6ExpansionTrainer,
+  EUI64Generator,
+  NeighborDiscoveryVisualizer,
+  SLAACSimulator,
+  IPv6PacketAnalyzer,
+  DualStackExplorer,
+  IPv6RouteVisualizer,
+} from "./D1S6IPv6Workbenches";
+import {
   EthernetFrameVisualizer,
   SwitchForwardingSimulator,
   DomainBoundaryExplorer,
@@ -25,6 +36,15 @@ export const ACADEMY_COMPONENT_REGISTRY: Record<string, AcademyRegistryEntry> = 
     supportsSections: ["D1-S1", "D1-S2", "D1-S3", "D1-S4"],
     render: (props) => <AcademyRenderingEngine {...props} />,
   },
+  IPv6AddressExplorer: { id: "IPv6AddressExplorer", category: "VISUALIZER", description: "128-bit IPv6 hextet and nibble explorer.", supportsSections: ["D1-S6"], render: (p) => <IPv6AddressExplorer {...p} /> },
+  IPv6CompressionTrainer: { id: "IPv6CompressionTrainer", category: "VISUALIZER", description: "RFC 5952 IPv6 zero-compression trainer.", supportsSections: ["D1-S6"], render: (p) => <IPv6CompressionTrainer {...p} /> },
+  IPv6ExpansionTrainer: { id: "IPv6ExpansionTrainer", category: "VISUALIZER", description: "128-bit IPv6 expansion trainer.", supportsSections: ["D1-S6"], render: (p) => <IPv6ExpansionTrainer {...p} /> },
+  EUI64Generator: { id: "EUI64Generator", category: "VISUALIZER", description: "Modified EUI-64 interface ID calculator.", supportsSections: ["D1-S6"], render: (p) => <EUI64Generator {...p} /> },
+  NeighborDiscoveryVisualizer: { id: "NeighborDiscoveryVisualizer", category: "VISUALIZER", description: "ICMPv6 Neighbor Discovery (RS/RA/NS/NA/DAD) visualizer.", supportsSections: ["D1-S6"], render: (p) => <NeighborDiscoveryVisualizer {...p} /> },
+  SLAACSimulator: { id: "SLAACSimulator", category: "VISUALIZER", description: "SLAAC & DHCPv6 A/O/M flag simulator.", supportsSections: ["D1-S6"], render: (p) => <SLAACSimulator {...p} /> },
+  IPv6PacketAnalyzer: { id: "IPv6PacketAnalyzer", category: "VISUALIZER", description: "40-byte fixed IPv6 header analyzer.", supportsSections: ["D1-S6"], render: (p) => <IPv6PacketAnalyzer {...p} /> },
+  DualStackExplorer: { id: "DualStackExplorer", category: "VISUALIZER", description: "Dual-stack Cisco IOS configuration explorer.", supportsSections: ["D1-S6"], render: (p) => <DualStackExplorer {...p} /> },
+  IPv6RouteVisualizer: { id: "IPv6RouteVisualizer", category: "VISUALIZER", description: "IPv6 static routing & link-local next-hop visualizer.", supportsSections: ["D1-S6"], render: (p) => <IPv6RouteVisualizer {...p} /> },
   IPv4MasteryStudio: {
     id: "IPv4MasteryStudio",
     category: "VISUALIZER",
