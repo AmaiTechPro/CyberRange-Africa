@@ -326,8 +326,6 @@ function IsolatedCcnaV2WorkspaceContent() {
 
                 {Array.isArray(activeLesson.sections) && activeLesson.sections.length > 0 ? (
                   <AcademyRenderingEngine
-                    domainCode={domain.backendCode}
-                    domainTitle={`${section.id}: ${section.title}`}
                     lessonSlug={activeLesson.slug}
                     lessonTitle={activeLesson.title}
                     sections={activeLesson.sections}
