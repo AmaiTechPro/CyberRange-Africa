@@ -144,7 +144,7 @@ class Certificate(Base):
     max_points = Column(Integer, default=100, nullable=False)
     issuer_name = Column(String(150), default="Brian David Amai", nullable=False)
     issuer_role = Column(String(150), default="Founder & Director", nullable=False)
-    academy_name = Column(String(150), default="CyberRange Academy", nullable=False)
+    academy_name = Column(String(150), default="CyberRange Learning Center", nullable=False)
     issued_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     user = relationship("User", back_populates="certificates")

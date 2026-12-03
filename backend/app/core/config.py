@@ -1,8 +1,8 @@
 from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
-    PROJECT_NAME: str = "CyberRange Academy"
-    ACADEMY_NAME: str = "CyberRange Academy"
+    PROJECT_NAME: str = "CyberRange Learning Center"
+    ACADEMY_NAME: str = "CyberRange Learning Center"
     ACADEMY_ISSUER_NAME: str = "Brian David Amai"
     ACADEMY_ISSUER_ROLE: str = "Founder & Director"
     API_V1_STR: str = "/api/v1"
