@@ -328,7 +328,7 @@ function AdminDashboardContent() {
       )}
 
       {activeTab === "faculty" && (
-      {/* Instructor Verification, Track Allocation & De-approval */}
+      <>
       <div className="bg-slate-900 border border-amber-500/30 rounded-2xl p-6 space-y-5">
         <div className="flex flex-wrap justify-between items-center gap-3">
           <div>
@@ -484,10 +484,11 @@ function AdminDashboardContent() {
         </div>
       </div>
 
+      </>
       )}
 
       {activeTab === "catalog" && (
-      {/* Academic Track & Course Catalog Builder + Course Faculty Mapping */}
+      <>
       <div className="bg-slate-900 border border-emerald-500/30 rounded-2xl p-6 space-y-5">
         <div>
           <h2 className="text-lg font-bold text-white">Academic Track &amp; Course Catalog Builder</h2>
@@ -623,6 +624,7 @@ function AdminDashboardContent() {
         </div>
       </div>
 
+      </>
       )}
 
       {(activeTab === "overview" || activeTab === "audit") && (
