@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import {
   buildSectionHref,
@@ -31,7 +31,6 @@ import {
   ArrowLeft,
   Award,
   BookOpen,
-  CheckCircle2,
   Cpu,
   FileText,
   HelpCircle,
@@ -49,8 +48,18 @@ type WorkspaceTab =
   | "QUIZZES"
   | "CAPSTONE";
 
+const VALID_TABS: WorkspaceTab[] = [
+  "LESSONS",
+  "LABS",
+  "FLASHCARDS",
+  "SIMULATORS",
+  "QUIZZES",
+  "CAPSTONE",
+];
+
 export default function IsolatedCcnaV2WorkspacePage() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const domainKey = normalizeDomainSlug(String(params?.domainSlug || "d1")) || "D1";
   const domain = DOMAIN_REGISTRY[domainKey];
   const rawSection = String(params?.sectionSlug || "");
@@ -58,17 +67,25 @@ export default function IsolatedCcnaV2WorkspacePage() {
   const section = sectionKey ? SECTION_REGISTRY[sectionKey] : null;
   const belongsToDomain = Boolean(section && section.domain === domain.id);
 
+  const requestedTab = String(searchParams?.get("tab") || "LESSONS").toUpperCase() as WorkspaceTab;
+  const initialTab: WorkspaceTab = VALID_TABS.includes(requestedTab) ? requestedTab : "LESSONS";
+
   const [rawBundle, setRawBundle] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>("LESSONS");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
   const [cardIndex, setCardIndex] = useState<number>(0);
   const [cardFlipped, setCardFlipped] = useState<boolean>(false);
 
-  // Knowledge Check state
   const [kcAnswers, setKcAnswers] = useState<Record<string, string[]>>({});
   const [kcResults, setKcResults] = useState<Record<string, any>>({});
+
+  useEffect(() => {
+    if (VALID_TABS.includes(requestedTab)) {
+      setActiveTab(requestedTab);
+    }
+  }, [requestedTab]);
 
   useEffect(() => {
     let mounted = true;
@@ -194,7 +211,6 @@ export default function IsolatedCcnaV2WorkspacePage() {
 
   return (
     <main key={`workspace-${section.id}`} className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-      {/* Strict CCNA V2 Hierarchy Navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-3">
           <Link
@@ -216,7 +232,6 @@ export default function IsolatedCcnaV2WorkspacePage() {
         </span>
       </div>
 
-      {/* Isolated Workspace Header */}
       <section className="rounded-2xl border border-emerald-500/30 bg-slate-900/85 p-6 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
           <div className="flex flex-wrap items-center gap-2">
@@ -241,7 +256,6 @@ export default function IsolatedCcnaV2WorkspacePage() {
           <code className="text-cyan-300">section === &quot;{section.id}&quot;</code>. Zero legacy route fallback.
         </p>
 
-        {/* Workspace Tab Bar */}
         <div className="flex flex-wrap gap-2 pt-2">
           {tabs.map((t) => (
             <button
@@ -268,7 +282,6 @@ export default function IsolatedCcnaV2WorkspacePage() {
         </div>
       )}
 
-      {/* TAB 1: SECTION-OWNED LESSONS */}
       {activeTab === "LESSONS" && (
         <section className="grid lg:grid-cols-12 gap-5">
           <aside className="lg:col-span-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-2 max-h-[75vh] overflow-y-auto">
@@ -332,52 +345,48 @@ export default function IsolatedCcnaV2WorkspacePage() {
         </section>
       )}
 
-      {/* TAB 2: SECTION-OWNED LABS */}
       {activeTab === "LABS" && (
-        <section className="space-y-4">
-          <div className="grid md:grid-cols-2 gap-4">
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 space-y-3">
-              <h2 className="text-sm font-bold text-cyan-300 inline-flex items-center gap-2">
-                <Terminal className="w-4 h-4" /> {section.id} Guided Labs ({isolated.guided_labs.length} / {section.labs.guided} spec)
-              </h2>
-              {isolated.guided_labs.length === 0 ? (
-                <p className="text-xs text-slate-400">
-                  {section.labs.guided} guided labs registered in manifest for {section.id}.
-                </p>
-              ) : (
-                isolated.guided_labs.map((lab: any) => (
-                  <div key={lab.id} className="rounded-xl border border-slate-800 bg-slate-950 p-3.5 text-xs space-y-1">
-                    <div className="font-mono text-[10px] text-emerald-400">{section.id} · {lab.slug}</div>
-                    <div className="font-bold text-white">{lab.title}</div>
-                    <p className="text-slate-400">{lab.summary || lab.objective}</p>
-                  </div>
-                ))
-              )}
-            </div>
+        <section className="grid md:grid-cols-2 gap-4">
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 space-y-3">
+            <h2 className="text-sm font-bold text-cyan-300 inline-flex items-center gap-2">
+              <Terminal className="w-4 h-4" /> {section.id} Guided Labs ({isolated.guided_labs.length} / {section.labs.guided} spec)
+            </h2>
+            {isolated.guided_labs.length === 0 ? (
+              <p className="text-xs text-slate-400">
+                {section.labs.guided} guided labs registered in manifest for {section.id}.
+              </p>
+            ) : (
+              isolated.guided_labs.map((lab: any) => (
+                <div key={lab.id} className="rounded-xl border border-slate-800 bg-slate-950 p-3.5 text-xs space-y-1">
+                  <div className="font-mono text-[10px] text-emerald-400">{section.id} · {lab.slug}</div>
+                  <div className="font-bold text-white">{lab.title}</div>
+                  <p className="text-slate-400">{lab.summary || lab.objective}</p>
+                </div>
+              ))
+            )}
+          </div>
 
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 space-y-3">
-              <h2 className="text-sm font-bold text-amber-300 inline-flex items-center gap-2">
-                <Wrench className="w-4 h-4" /> {section.id} Troubleshooting Labs ({isolated.troubleshooting_labs.length} / {section.labs.troubleshooting} spec)
-              </h2>
-              {isolated.troubleshooting_labs.length === 0 ? (
-                <p className="text-xs text-slate-400">
-                  {section.labs.troubleshooting} troubleshooting scenarios registered in manifest for {section.id}.
-                </p>
-              ) : (
-                isolated.troubleshooting_labs.map((lab: any) => (
-                  <div key={lab.id} className="rounded-xl border border-slate-800 bg-slate-950 p-3.5 text-xs space-y-1">
-                    <div className="font-mono text-[10px] text-amber-400">{section.id} · {lab.slug}</div>
-                    <div className="font-bold text-white">{lab.title}</div>
-                    <p className="text-slate-400">{lab.symptom || lab.summary}</p>
-                  </div>
-                ))
-              )}
-            </div>
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 space-y-3">
+            <h2 className="text-sm font-bold text-amber-300 inline-flex items-center gap-2">
+              <Wrench className="w-4 h-4" /> {section.id} Troubleshooting Labs ({isolated.troubleshooting_labs.length} / {section.labs.troubleshooting} spec)
+            </h2>
+            {isolated.troubleshooting_labs.length === 0 ? (
+              <p className="text-xs text-slate-400">
+                {section.labs.troubleshooting} troubleshooting scenarios registered in manifest for {section.id}.
+              </p>
+            ) : (
+              isolated.troubleshooting_labs.map((lab: any) => (
+                <div key={lab.id} className="rounded-xl border border-slate-800 bg-slate-950 p-3.5 text-xs space-y-1">
+                  <div className="font-mono text-[10px] text-amber-400">{section.id} · {lab.slug}</div>
+                  <div className="font-bold text-white">{lab.title}</div>
+                  <p className="text-slate-400">{lab.symptom || lab.summary}</p>
+                </div>
+              ))
+            )}
           </div>
         </section>
       )}
 
-      {/* TAB 3: SECTION-OWNED FLASHCARDS */}
       {activeTab === "FLASHCARDS" && (
         <section className="rounded-2xl border border-slate-800 bg-slate-900/75 p-6 space-y-4">
           <div className="flex items-center justify-between text-xs">
@@ -428,7 +437,6 @@ export default function IsolatedCcnaV2WorkspacePage() {
         </section>
       )}
 
-      {/* TAB 4: SECTION-OWNED SIMULATORS ONLY */}
       {activeTab === "SIMULATORS" && (
         <section key={`simulators-tab-${section.id}`} className="space-y-4">
           {section.id === "D1-S4" && (
@@ -455,72 +463,68 @@ export default function IsolatedCcnaV2WorkspacePage() {
         </section>
       )}
 
-      {/* TAB 5: SECTION-OWNED QUIZZES & KNOWLEDGE CHECKS */}
       {activeTab === "QUIZZES" && (
-        <section className="space-y-4">
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 space-y-3">
-            <h2 className="text-sm font-bold text-white">
-              {section.id} Knowledge Checks ({isolated.knowledge_checks.length}) &amp; Section Exam Spec ({section.quizzes.section_quiz} questions · Pass {section.quizzes.pass_threshold}%)
-            </h2>
-            {isolated.knowledge_checks.length === 0 ? (
-              <p className="text-xs text-slate-400">
-                Manifest target: {section.quizzes.knowledge_checks} knowledge checks and {section.quizzes.section_quiz} Boson-level exam items for {section.id}.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {isolated.knowledge_checks.slice(0, 20).map((kc: any) => {
-                  const selected = kcAnswers[kc.id] || [];
-                  const res = kcResults[kc.id];
-                  const opts = Array.isArray(kc.options_json) ? kc.options_json : [];
-                  return (
-                    <div key={kc.id} className="rounded-xl border border-slate-800 bg-slate-950 p-4 text-xs space-y-2">
-                      <div className="font-mono text-[10px] text-cyan-300">{section.id} · {kc.lessonTitle}</div>
-                      <div className="font-bold text-white">{kc.question_text}</div>
-                      <div className="space-y-1.5">
-                        {opts.map((opt: any) => {
-                          const key = String(opt.key || opt.id || opt);
-                          const label = String(opt.text || opt.label || opt);
-                          const active = selected.includes(key);
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              onClick={() => toggleKcOption(kc.id, key, Boolean(kc.is_multi_select))}
-                              className={`w-full text-left px-3 py-2 rounded-lg border transition ${
-                                active
-                                  ? "border-emerald-500 bg-emerald-500/15 text-white"
-                                  : "border-slate-800 bg-slate-900 text-slate-300"
-                              }`}
-                            >
-                              <strong className="font-mono mr-2">{key}.</strong> {label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <div className="flex items-center justify-between pt-1">
-                        <button
-                          type="button"
-                          onClick={() => submitKnowledgeCheck(kc)}
-                          className="px-3 py-1 rounded-lg bg-emerald-500 text-slate-950 font-bold text-[11px]"
-                        >
-                          Verify Answer
-                        </button>
-                        {res && (
-                          <span className={`font-mono font-bold ${res.correct ? "text-emerald-400" : "text-rose-400"}`}>
-                            {res.correct ? "CORRECT" : `INCORRECT (Expected: ${(res.correct_answers || []).join(", ")})`}
-                          </span>
-                        )}
-                      </div>
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 space-y-3">
+          <h2 className="text-sm font-bold text-white">
+            {section.id} Knowledge Checks ({isolated.knowledge_checks.length}) &amp; Section Exam Spec ({section.quizzes.section_quiz} questions · Pass {section.quizzes.pass_threshold}%)
+          </h2>
+          {isolated.knowledge_checks.length === 0 ? (
+            <p className="text-xs text-slate-400">
+              Manifest target: {section.quizzes.knowledge_checks} knowledge checks and {section.quizzes.section_quiz} Boson-level exam items for {section.id}.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {isolated.knowledge_checks.slice(0, 20).map((kc: any) => {
+                const selected = kcAnswers[kc.id] || [];
+                const res = kcResults[kc.id];
+                const opts = Array.isArray(kc.options_json) ? kc.options_json : [];
+                return (
+                  <div key={kc.id} className="rounded-xl border border-slate-800 bg-slate-950 p-4 text-xs space-y-2">
+                    <div className="font-mono text-[10px] text-cyan-300">{section.id} · {kc.lessonTitle}</div>
+                    <div className="font-bold text-white">{kc.question_text}</div>
+                    <div className="space-y-1.5">
+                      {opts.map((opt: any) => {
+                        const key = String(opt.key || opt.id || opt);
+                        const label = String(opt.text || opt.label || opt);
+                        const active = selected.includes(key);
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => toggleKcOption(kc.id, key, Boolean(kc.is_multi_select))}
+                            className={`w-full text-left px-3 py-2 rounded-lg border transition ${
+                              active
+                                ? "border-emerald-500 bg-emerald-500/15 text-white"
+                                : "border-slate-800 bg-slate-900 text-slate-300"
+                            }`}
+                          >
+                            <strong className="font-mono mr-2">{key}.</strong> {label}
+                          </button>
+                        );
+                      })}
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                    <div className="flex items-center justify-between pt-1">
+                      <button
+                        type="button"
+                        onClick={() => submitKnowledgeCheck(kc)}
+                        className="px-3 py-1 rounded-lg bg-emerald-500 text-slate-950 font-bold text-[11px]"
+                      >
+                        Verify Answer
+                      </button>
+                      {res && (
+                        <span className={`font-mono font-bold ${res.correct ? "text-emerald-400" : "text-rose-400"}`}>
+                          {res.correct ? "CORRECT" : `INCORRECT (Expected: ${(res.correct_answers || []).join(", ")})`}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
       )}
 
-      {/* TAB 6: SECTION-OWNED CAPSTONE & CHEAT SHEETS */}
       {activeTab === "CAPSTONE" && (
         <section className="space-y-4">
           <div className="rounded-2xl border border-emerald-500/30 bg-slate-900/80 p-5 space-y-2">
