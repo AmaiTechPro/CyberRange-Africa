@@ -137,28 +137,29 @@ export function CertificateModal({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 items-end pt-6 border-t border-slate-800/80 text-left">
-              <div>
-                <div className="text-sm font-bold text-white">{formattedDate}</div>
-                <div className="text-xs text-slate-400 border-t border-slate-700 pt-1 mt-1">Date Issued</div>
-                <div className="mt-2 font-mono text-[11px] text-emerald-400">ID: {cert.certificate_number}</div>
-              </div>
-
-              <div className="flex flex-col items-center justify-center">
-                <div className="w-20 h-20 rounded-full border-2 border-amber-400/70 bg-emerald-500/10 flex flex-col items-center justify-center">
-                  <ShieldCheck className="w-6 h-6 text-amber-400 mb-0.5" />
-                  <span className="text-[10px] font-bold tracking-wider text-emerald-300">VERIFIED</span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 items-end pt-6 border-t border-slate-800/80 text-left">
+                <div>
+                  <div className="font-serif italic text-lg text-slate-200 pb-1 border-b border-emerald-500/60 inline-block pr-6">
+                    {cert.instructor_name || "Brian David Amai"}
+                  </div>
+                  <div className="text-sm font-bold text-white mt-1.5">{cert.instructor_name || "Brian David Amai"}</div>
+                  <div className="text-xs text-emerald-400 font-medium">{cert.instructor_role || "Lead Instructor"}</div>
+                  <div className="mt-2 font-mono text-[10px] text-slate-400">
+                    Issued {formattedDate} · ID: <span className="text-emerald-400">{cert.certificate_number}</span>
+                  </div>
+                </div>
+                <div className="flex flex-col items-center justify-center">
+                  <div className="w-20 h-20 rounded-full border-2 border-amber-400/70 bg-emerald-500/10 flex flex-col items-center justify-center">
+                    <ShieldCheck className="w-6 h-6 text-amber-400 mb-0.5" />
+                    <span className="text-[10px] font-bold tracking-wider text-emerald-300">VERIFIED</span>
+                  </div>
+                </div>
+                <div className="sm:text-right">
+                  <DirectorSignature className="h-12 w-48 sm:ml-auto mb-1 text-slate-100" />
+                  <div className="text-sm text-white font-bold">{cert.issuer_name || "Office of the Academic Director"}</div>
+                  <div className="text-xs text-emerald-400 font-medium">{cert.academy_name || "CyberRange Learning Center"}</div>
                 </div>
               </div>
-
-              <div className="sm:text-right">
-                <DirectorSignature className="h-12 w-48 sm:ml-auto mb-1 text-slate-100" />
-                <div className="text-sm text-white font-bold">{cert.issuer_name}</div>
-                <div className="text-xs text-emerald-400 font-medium">
-                  {cert.issuer_role}, {cert.academy_name}
-                </div>
-              </div>
-            </div>
           </div>
 
           <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
