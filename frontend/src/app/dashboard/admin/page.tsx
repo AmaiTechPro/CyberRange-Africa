@@ -4,10 +4,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import Link from "next/link";
 import { api } from "@/lib/api";
-import { DOMAIN_REGISTRY, SECTION_REGISTRY, deriveSectionManifestStatus } from "@/lib/ccnaV2Manifest";
-import { DOMAIN_REGISTRY, SECTION_REGISTRY, deriveSectionManifestStatus } from "@/lib/ccnaV2Manifest";
+import { DOMAIN_REGISTRY, SECTION_REGISTRY } from "@/lib/ccnaV2Manifest";
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -30,53 +28,6 @@ export default function AdminDashboard() {
   };
   const assignLabInstructor = async (labId: string, id: string) => {
     try { await api.patch(`/admin/labs/${labId}/instructor`, { instructor_id: id || null }); setBanner({ type: "ok", text: "Lab instructor updated." }); loadData(); } catch (e: any) { setBanner({ type: "err", text: e?.response?.data?.detail || "Failed." }); }
-  };
-  const [selectedCourseInstructor, setSelectedCourseInstructor] = useState<Record<string, string>>({});
-
-  const reviewInstructor = async (userId: string, decision: "approve" | "reject") => {
-    setBanner(null);
-    try {
-      await api.post(`/admin/instructors/${userId}/review?decision=${decision}`);
-      setBanner({ type: "ok", text: decision === "approve" ? "Instructor verified and activated." : "Instructor application rejected." });
-      loadData();
-    } catch (err: any) {
-      setBanner({ type: "err", text: err?.response?.data?.detail || "Review failed." });
-    }
-  };
-
-  const assignCourseInstructor = async (courseSlug: string) => {
-    const instructorId = selectedCourseInstructor[courseSlug] || data?.approved_instructors?.[0]?.id;
-    if (!instructorId) return;
-    setBanner(null);
-    try {
-      await api.post("/admin/courses/assign-instructor", { course_slug: courseSlug, instructor_id: instructorId, is_default: false });
-      setBanner({ type: "ok", text: `Instructor assigned to ${courseSlug.toUpperCase()}.` });
-      loadData();
-    } catch (err: any) {
-      setBanner({ type: "err", text: err?.response?.data?.detail || "Assignment failed." });
-    }
-  };
-
-  const removeCourseInstructor = async (courseSlug: string, instructorId: string) => {
-    setBanner(null);
-    try {
-      await api.delete(`/admin/courses/${courseSlug}/instructors/${instructorId}`);
-      setBanner({ type: "ok", text: `Removed instructor from ${courseSlug.toUpperCase()}.` });
-      loadData();
-    } catch (err: any) {
-      setBanner({ type: "err", text: err?.response?.data?.detail || "Removal failed." });
-    }
-  };
-
-  const assignLabInstructor = async (labId: string, instructorId: string) => {
-    setBanner(null);
-    try {
-      await api.patch(`/admin/labs/${labId}/instructor`, { instructor_id: instructorId || null });
-      setBanner({ type: "ok", text: "Lab track instructor assignment updated." });
-      loadData();
-    } catch (err: any) {
-      setBanner({ type: "err", text: err?.response?.data?.detail || "Failed to update lab instructor." });
-    }
   };
 
   const loadData = () =>
@@ -148,13 +99,6 @@ export default function AdminDashboard() {
 
   const credit = data.credit_summary || {};
   const tel = data.telemetry || {};
-  const pendingInstructors = data.pending_instructors || [];
-  const approvedInstructors = data.approved_instructors || [];
-  const courses = data.courses || [];
-  const labs = data.labs || [];
-  const ccnaDomains = Object.values(DOMAIN_REGISTRY);
-  const allSections = Object.values(SECTION_REGISTRY);
-  const liveSectionCount = allSections.filter((s) => deriveSectionManifestStatus(s) === "LIVE").length;
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-10 space-y-8">
