@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
@@ -57,7 +57,7 @@ const VALID_TABS: WorkspaceTab[] = [
   "CAPSTONE",
 ];
 
-export default function IsolatedCcnaV2WorkspacePage() {
+function IsolatedCcnaV2WorkspaceContent() {
   const params = useParams();
   const searchParams = useSearchParams();
   const domainKey = normalizeDomainSlug(String(params?.domainSlug || "d1")) || "D1";
@@ -563,5 +563,19 @@ export default function IsolatedCcnaV2WorkspacePage() {
         </section>
       )}
     </main>
+  );
+}
+
+export default function IsolatedCcnaV2WorkspacePage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 text-xs text-slate-400">
+          Loading isolated CCNA V2 section workspace...
+        </main>
+      }
+    >
+      <IsolatedCcnaV2WorkspaceContent />
+    </Suspense>
   );
 }

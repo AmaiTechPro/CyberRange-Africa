@@ -304,11 +304,13 @@ export function deriveSectionManifestStatus(
   return isImpl ? "LIVE" : "MANIFEST";
 }
 
-export function buildSectionWorkspaceHref(sectionId: string): string {
+export function buildSectionWorkspaceHref(sectionId: string, tab?: string): string {
   const normalized = normalizeSectionKey(sectionId) || "D1-S1";
   const sec = SECTION_REGISTRY[normalized];
   const domainSlug = DOMAIN_REGISTRY[sec.domain].slug;
-  return `/academy/ccna-v2/domain/${domainSlug}/section/${sec.slug}/workspace`;
+  const base = `/academy/ccna-v2/domain/${domainSlug}/section/${sec.slug}/workspace`;
+  return tab ? `${base}?tab=${encodeURIComponent(tab)}` : base;
+}/section/${sec.slug}/workspace`;
 }
 
 export function buildSectionHref(sectionId: string): string {
