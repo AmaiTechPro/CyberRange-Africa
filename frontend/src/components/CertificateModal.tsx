@@ -15,6 +15,8 @@ export interface CertificateData {
   category: string;
   score: number;
   max_points: number;
+  instructor_name?: string;
+  instructor_role?: string;
   issuer_name: string;
   issuer_role: string;
   academy_name: string;
