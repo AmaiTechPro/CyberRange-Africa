@@ -265,7 +265,7 @@ function InteractivePacketFlowDiagram({ lessonSlug }: { lessonSlug?: string }) {
       </div>
 
       <div className="h-52 w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-900/60">
-        <ReactFlow nodes={nodes} edges={edges} fitView proHideAttribution>
+        <ReactFlow nodes={nodes} edges={edges} fitView>
           <Background gap={16} color="#1e293b" />
           <Controls showInteractive={false} />
         </ReactFlow>
