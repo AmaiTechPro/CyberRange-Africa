@@ -139,7 +139,11 @@ async def issue_certificate_for_completion(
         issuer_name=settings.ACADEMY_ISSUER_NAME,
         issuer_role=settings.ACADEMY_ISSUER_ROLE,
         academy_name=settings.ACADEMY_NAME,
-        is_unlocked=(getattr(user, "plan_tier", "explorer") in ("pro_monthly", "pro_quarterly", "cohort_seat") or user.role.value in ("admin", "instructor")),
+        is_unlocked=(
+            user.role.value in ("admin", "instructor")
+            or (getattr(user, "plan_tier", "explorer") in ("pro_monthly", "pro_quarterly", "cohort_seat", "track_pass")
+                and (getattr(user, "plan_expires_at", None) is None or user.plan_expires_at > datetime.utcnow()))
+        ),
         issued_at=datetime.utcnow(),
     )
     db.add(cert)
