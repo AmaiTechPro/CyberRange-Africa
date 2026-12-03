@@ -49,6 +49,7 @@ export interface SectionManifestEntry {
   quizzes: { knowledge_checks: number; section_quiz: number; pass_threshold: number };
   capstones: string;
   status: "IMPLEMENTED" | "MANIFEST_READY";
+  implemented: boolean;
 }
 
 export interface ContentOwnershipTag {
@@ -245,6 +246,7 @@ export const SECTION_REGISTRY: Record<string, SectionManifestEntry> = Object.fro
         quizzes: id === "D1-S6" ? { knowledge_checks: 144, section_quiz: 60, pass_threshold: 80 } : id === "D1-S7" ? { knowledge_checks: 136, section_quiz: 50, pass_threshold: 80 } : id === "D1-S8" ? { knowledge_checks: 160, section_quiz: 60, pass_threshold: 80 } : id === "D1-S9" ? { knowledge_checks: 160, section_quiz: 75, pass_threshold: 80 } : id === "D1-S10" ? { knowledge_checks: 160, section_quiz: 60, pass_threshold: 80 } : id === "D1-S11" ? { knowledge_checks: 160, section_quiz: 70, pass_threshold: 80 } : id === "D1-S12" ? { knowledge_checks: 192, section_quiz: 80, pass_threshold: 80 } : { knowledge_checks: 40, section_quiz: 30, pass_threshold: 80 },
         capstones: `${id}-CAPSTONE`,
         status,
+        implemented: status === "IMPLEMENTED",
       } satisfies SectionManifestEntry,
     ]
   )
@@ -287,6 +289,19 @@ export function normalizeSectionKey(raw?: string | null): string | null {
   const match = upper.match(/\b(D[1-6]-S\d{1,2})\b/);
   if (match && match[1] in SECTION_REGISTRY) return match[1];
   return null;
+}
+
+
+export type ManifestDisplayStatus = "LIVE" | "MANIFEST";
+
+export function deriveSectionManifestStatus(
+  section: Pick<SectionManifestEntry, "status"> & { implemented?: boolean }
+): ManifestDisplayStatus {
+  const isImpl =
+    typeof section.implemented === "boolean"
+      ? section.implemented
+      : section.status === "IMPLEMENTED";
+  return isImpl ? "LIVE" : "MANIFEST";
 }
 
 export function buildSectionHref(sectionId: string): string {

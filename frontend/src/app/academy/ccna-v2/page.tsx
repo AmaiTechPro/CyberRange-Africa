@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import {
   buildSectionHref,
+  deriveSectionManifestStatus,
   DOMAIN_REGISTRY,
   SECTION_REGISTRY,
   type DomainKey,
@@ -73,15 +74,20 @@ export default function CcnaV2HubPage() {
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-[11px] font-mono">
                         <span className="text-emerald-400 font-bold">{sec.id}</span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            sec.status === "IMPLEMENTED"
-                              ? "bg-emerald-500/15 text-emerald-300"
-                              : "bg-slate-900 text-slate-400"
-                          }`}
-                        >
-                          {sec.status === "IMPLEMENTED" ? "LIVE" : "MANIFEST"}
-                        </span>
+                        {(() => {
+                          const manifestStatus = deriveSectionManifestStatus(sec);
+                          return (
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                manifestStatus === "LIVE"
+                                  ? "bg-emerald-500/15 text-emerald-300"
+                                  : "bg-slate-900 text-slate-400"
+                              }`}
+                            >
+                              {manifestStatus}
+                            </span>
+                          );
+                        })()}
                       </div>
                       <h3 className="text-sm font-bold text-white">{sec.title}</h3>
                       <div className="text-[11px] text-slate-400">
