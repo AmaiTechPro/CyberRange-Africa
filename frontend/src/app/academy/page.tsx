@@ -1,237 +1,124 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React from "react";
 import Link from "next/link";
-import { ACADEMY_TRACKS, type CurriculumTrack } from "@/lib/academyCatalog";
+import { CCNA_V2_MASTER_MANIFEST } from "@/lib/ccnaV2Manifest";
 import {
   ArrowRight,
-  CheckCircle2,
   Compass,
   GitBranch,
   Layers,
-  Map,
+  Lock,
   Shield,
   Sparkles,
   Terminal,
 } from "lucide-react";
 
-type CategoryFilter = "ALL" | "NETWORKING" | "SECURITY" | "AUTOMATION";
+const FUTURE_TRACKS = [
+  { id: "ccnp-enterprise", title: "CCNP Enterprise", code: "ENCOR / ENARSI", desc: "Enterprise core routing, SD-Access, SD-WAN, and high-availability campus networks." },
+  { id: "ccnp-security", title: "CCNP Security", code: "SCOR / SNCF", desc: "Perimeter defense, 802.1X/ISE identity enforcement, VPNs, and threat mitigation." },
+  { id: "soc-analyst", title: "SOC Analyst", code: "SOC L1 / L2", desc: "SIEM/EDR triage, alert correlation, incident containment, and investigation runbooks." },
+  { id: "network-automation", title: "Network Automation", code: "DEVNET / NETAUTO", desc: "Python, RESTCONF/NETCONF, YANG models, Ansible, and GitOps network pipelines." },
+  { id: "cybersecurity-analyst", title: "Cybersecurity Analyst", code: "CYSA / BLUE-TEAM", desc: "Vulnerability management, attack surface hardening, and threat hunting workflows." },
+];
 
-export default function AcademyPortalLandingPage() {
-  const [category, setCategory] = useState<CategoryFilter>("ALL");
-  const [ccnaVersion, setCcnaVersion] = useState<"v1" | "v2">("v2");
-
-  const filteredTracks = useMemo(() => {
-    if (category === "ALL") return ACADEMY_TRACKS;
-    return ACADEMY_TRACKS.filter((t) => t.category === category);
-  }, [category]);
-
-  const ccnaTrack = ACADEMY_TRACKS.find((t) => t.id === "ccna")!;
-  const activeCcnaVersion =
-    ccnaTrack.versions.find((v) => v.version === ccnaVersion) || ccnaTrack.versions[0];
-
+export default function AcademyLearningPathChooserPage() {
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-      {/* Portal Hero + CCNA V1 / V2 Version Switcher */}
-      <section className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 p-6 md:p-8 space-y-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2.5 max-w-3xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-              <Sparkles className="w-3.5 h-3.5" /> CyberRange Curriculum Portal · Multi-Track &amp; Versioned
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10">
+      {/* Header */}
+      <section className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 p-7 space-y-3">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+          <Sparkles className="w-3.5 h-3.5" /> CyberRange Academy · Hierarchical Curriculum Architecture
+        </div>
+        <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+          Choose Learning Path
+        </h1>
+        <p className="text-xs sm:text-sm text-slate-300 max-w-3xl leading-relaxed">
+          Select your certification track and curriculum version below. Every section is strictly isolated within{" "}
+          <code className="text-emerald-300">Academy → Certification → Version → Domain → Section</code> so resources,
+          labs, quizzes, and simulators never leak across boundaries.
+        </p>
+      </section>
+
+      {/* Primary CCNA Paths: CCNA V1 vs CCNA V2 */}
+      <section className="grid md:grid-cols-2 gap-6">
+        {/* CCNA V1 */}
+        <article className="rounded-2xl border border-slate-800 hover:border-emerald-500/45 bg-slate-900/80 p-6 flex flex-col justify-between gap-6 transition">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-mono font-bold text-emerald-400 inline-flex items-center gap-1.5">
+                <GitBranch className="w-3.5 h-3.5" /> CCNA V1 · LEGACY 17-MODULE TRACK
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-950 border border-slate-700 text-slate-300 text-[11px] font-semibold">
+                Compatibility Preserved
+              </span>
             </div>
-            <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
-              CyberRange Academy Curriculum Portal
-            </h1>
+            <h2 className="text-2xl font-extrabold text-white">CCNA V1 (17-Module Curriculum)</h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Select a certification or role track, switch seamlessly between <strong>CCNA V1</strong> (17-Module Core)
-              and <strong>CCNA V2</strong> (Domain Mastery &amp; Interactive Simulators), and follow structured learning
-              roadmaps across Networking, Security, and Network Automation.
+              The original 17-module CCNA 200-301 track preserved untouched for full continuity with existing module
+              progress, badges, and capstones.
             </p>
           </div>
+          <Link
+            href="/academy/ccna-v1"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs transition"
+          >
+            Enter CCNA V1 <ArrowRight className="w-4 h-4" />
+          </Link>
+        </article>
 
-          {/* Version Management Switcher for CCNA */}
-          <div className="rounded-2xl border border-cyan-500/30 bg-slate-950/90 p-4 space-y-3 shrink-0 lg:w-96">
+        {/* CCNA V2 */}
+        <article className="rounded-2xl border border-cyan-500/40 bg-gradient-to-br from-cyan-950/25 via-slate-900/90 to-slate-950 p-6 flex flex-col justify-between gap-6 transition">
+          <div className="space-y-3">
             <div className="flex items-center justify-between text-xs">
               <span className="font-mono font-bold text-cyan-300 inline-flex items-center gap-1.5">
-                <GitBranch className="w-3.5 h-3.5" /> CCNA Version Selector
+                <Layers className="w-3.5 h-3.5" /> CCNA V2 · MASTER CURRICULUM MANIFEST
               </span>
-              <span className="text-[11px] text-slate-400">200-301</span>
+              <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/35 text-cyan-200 text-[11px] font-bold">
+                {CCNA_V2_MASTER_MANIFEST.totalDomains} Domains · {CCNA_V2_MASTER_MANIFEST.totalSections} Sections
+              </span>
             </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setCcnaVersion("v1")}
-                className={`px-3 py-2 rounded-xl border text-xs font-bold transition ${
-                  ccnaVersion === "v1"
-                    ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
-                    : "border-slate-800 bg-slate-900 text-slate-400 hover:text-white"
-                }`}
-              >
-                CCNA V1 (17 Modules)
-              </button>
-              <button
-                type="button"
-                onClick={() => setCcnaVersion("v2")}
-                className={`px-3 py-2 rounded-xl border text-xs font-bold transition ${
-                  ccnaVersion === "v2"
-                    ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
-                    : "border-slate-800 bg-slate-900 text-slate-400 hover:text-white"
-                }`}
-              >
-                CCNA V2 (Domain Engine)
-              </button>
-            </div>
-
-            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-white">{activeCcnaVersion.label}</span>
-                <span className="text-[10px] font-mono text-emerald-400">{activeCcnaVersion.badge}</span>
-              </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed">{activeCcnaVersion.summary}</p>
-              <div className="flex items-center gap-2 pt-1">
-                <Link
-                  href={activeCcnaVersion.href}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition"
-                >
-                  Open {ccnaVersion.toUpperCase()} <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-                <Link
-                  href="/academy/tracks/ccna/roadmap"
-                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs font-semibold text-slate-200 transition"
-                >
-                   Roadmap
-                </Link>
-              </div>
-            </div>
+            <h2 className="text-2xl font-extrabold text-white">CCNA V2 (Domain &amp; Section Mastery)</h2>
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              Organized around all 6 official Cisco CCNA 200-301 domains (D1–D6) and 55 strictly isolated sections,
+              each with dedicated lessons, knowledge checks, flashcards, labs, troubleshooting, quizzes, capstones, and
+              scoped simulators.
+            </p>
           </div>
-        </div>
-
-        {/* Track Category Filter Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-800/80">
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                { id: "ALL", label: `All Tracks (${ACADEMY_TRACKS.length})` },
-                { id: "NETWORKING", label: "Networking (CCNA & CCNP Enterprise)" },
-                { id: "SECURITY", label: "Security (CCNP Sec, Cyber & SOC)" },
-                { id: "AUTOMATION", label: "Network Automation" },
-              ] as const
-            ).map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setCategory(f.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                  category === f.id
-                    ? "border-emerald-500 bg-emerald-500/20 text-emerald-300"
-                    : "border-slate-800 bg-slate-900 text-slate-400 hover:text-white"
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="text-xs text-slate-400 flex items-center gap-1.5">
-            <Layers className="w-3.5 h-3.5 text-emerald-400" /> Extensible Track Registry (Zero Redesign Needed)
-          </div>
-        </div>
+          <Link
+            href="/academy/ccna-v2"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition"
+          >
+            Enter CCNA V2 <ArrowRight className="w-4 h-4" />
+          </Link>
+        </article>
       </section>
 
-      {/* Learning Tracks Grid */}
-      <section className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {filteredTracks.map((track: CurriculumTrack) => {
-          const primaryVersion =
-            track.id === "ccna"
-              ? activeCcnaVersion
-              : track.versions.find((v) => v.version === track.defaultVersion) || track.versions[0];
+      {/* Future Tracks */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold text-white inline-flex items-center gap-2">
+            <Compass className="w-5 h-5 text-cyan-400" /> Future Tracks (Architecture Ready)
+          </h2>
+          <span className="text-xs font-mono text-slate-400">Zero Redesign Required</span>
+        </div>
 
-          return (
-            <article
-              key={track.id}
-              className="rounded-2xl border border-slate-800 hover:border-emerald-500/45 bg-slate-900/75 p-5 flex flex-col justify-between gap-5 transition"
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {FUTURE_TRACKS.map((ft) => (
+            <div
+              key={ft.id}
+              className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-2.5"
             >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono font-bold text-emerald-400">{track.code}</span>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                      track.status === "ACTIVE"
-                        ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                        : "bg-cyan-500/10 text-cyan-300 border-cyan-500/25"
-                    }`}
-                  >
-                    {track.status === "ACTIVE" ? "LIVE PORTAL" : "ROADMAP READY"}
-                  </span>
-                </div>
-
-                <div>
-                  <h2 className="text-lg font-bold text-white">{track.title}</h2>
-                  <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">{track.description}</p>
-                </div>
-
-                {/* Version Chips */}
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {track.versions.map((ver) => (
-                    <Link
-                      key={ver.version}
-                      href={ver.href}
-                      className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 hover:border-cyan-500/40 text-[11px] font-mono text-cyan-300 transition"
-                    >
-                      {ver.version.toUpperCase()} · {ver.badge}
-                    </Link>
-                  ))}
-                </div>
+              <div className="flex items-center justify-between text-[11px] font-mono">
+                <span className="text-cyan-300 font-bold">{ft.code}</span>
+                <span className="inline-flex items-center gap-1 text-slate-400">
+                  <Lock className="w-3 h-3" /> Upcoming
+                </span>
               </div>
-
-              <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2 text-xs">
-                <Link
-                  href={`/academy/tracks/${track.id}/roadmap`}
-                  className="inline-flex items-center gap-1 text-slate-300 hover:text-cyan-300 font-semibold"
-                >
-                  <Compass className="w-3.5 h-3.5 text-cyan-400" /> View Roadmap
-                </Link>
-                <Link
-                  href={primaryVersion.href}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold transition"
-                >
-                  Launch Track <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-            </article>
-          );
-        })}
-      </section>
-
-      {/* Bottom Quick Pillars */}
-      <section className="grid sm:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 flex items-start gap-3">
-          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-          <div>
-            <div className="text-xs font-bold text-white">CCNA V1 Preserved</div>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              All 17 modules, badges, and module views remain accessible under <code>/academy/v1</code>.
-            </p>
-          </div>
-        </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 flex items-start gap-3">
-          <Terminal className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
-          <div>
-            <div className="text-xs font-bold text-white">CCNA V2 Domain Studio</div>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              Domain-driven lessons, interactive switching simulators, labs, and assessments under <code>/academy/domain/DOMAIN_1</code>.
-            </p>
-          </div>
-        </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 flex items-start gap-3">
-          <Shield className="w-5 h-5 text-violet-400 shrink-0 mt-0.5" />
-          <div>
-            <div className="text-xs font-bold text-white">Multi-Track Scalability</div>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              CCNP Enterprise, CCNP Security, Cybersecurity Analyst, SOC Analyst, and Network Automation share one portal architecture.
-            </p>
-          </div>
+              <h3 className="text-base font-bold text-white">{ft.title}</h3>
+              <p className="text-xs text-slate-400 leading-relaxed">{ft.desc}</p>
+            </div>
+          ))}
         </div>
       </section>
     </main>
