@@ -40,9 +40,9 @@ export function UDPPacketExplorer() {
 export function TCPThreeWayHandshakeSimulator() {
   const [step, setStep] = useState(1);
   const steps = [
-    "1. Client -> Server: TCP SYN (Seq=100, SYN=1, ACK=0) — proposes initial sequence number.",
-    "2. Server -> Client: TCP SYN-ACK (Seq=300, Ack=101, SYN=1, ACK=1) — acknowledges SYN and proposes server ISN.",
-    "3. Client -> Server: TCP ACK (Seq=101, Ack=301, ACK=1) — session ESTABLISHED; payload transfer begins.",
+    "1. Client &gt; Server: TCP SYN (Seq=100, SYN=1, ACK=0) — proposes initial sequence number.",
+    "2. Server &gt; Client: TCP SYN-ACK (Seq=300, Ack=101, SYN=1, ACK=1) — acknowledges SYN and proposes server ISN.",
+    "3. Client &gt; Server: TCP ACK (Seq=101, Ack=301, ACK=1) — session ESTABLISHED; payload transfer begins.",
   ];
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5 space-y-3 text-xs">
@@ -143,7 +143,7 @@ export function RetransmissionVisualizer() {
     <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5 space-y-3 text-xs">
       <h3 className="text-base font-extrabold text-white">TCP Retransmission &amp; Recovery Visualizer</h3>
       <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 font-mono text-amber-300">
-        Missing segment triggers Duplicate ACKs (3 DupACKs -> Fast Retransmit) or RTO expiration -> retransmits lost segment &amp; reduces cwnd.
+        Missing segment triggers Duplicate ACKs (3 DupACKs &gt; Fast Retransmit) or RTO expiration &gt; retransmits lost segment &amp; reduces cwnd.
       </div>
     </div>
   );
