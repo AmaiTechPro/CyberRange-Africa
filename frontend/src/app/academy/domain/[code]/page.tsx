@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { IPv4MasteryStudio } from "@/components/academy/IPv4MasteryStudio";
 import { checkNavigationConsistency, isolateSectionBundle, normalizeSectionId, SECTION_REGISTRY, validateAcademyRoute, type SectionId } from "@/lib/sectionIsolation";
+import { buildHierarchicalNavigation, DOMAIN_1_SECTIONS_HIERARCHY, filterSectionSimulators, isolateSectionResources, parseDomain1SectionId, validateSectionRoute, type Domain1SectionId } from "@/lib/academyHierarchy";
 import { AcademyRenderingEngine } from "@/components/academy/AcademyRenderingEngine";
 import {
   ArrowLeft, Award, BookOpen, CheckCircle2, Cpu, FileText,
@@ -412,10 +413,11 @@ export default function AcademyDomainStudioPage() {
 
                 {/* Academy Rendering Engine (Concept, Exam Alert, Troubleshooting, Real World, Career & Lab Cards) */}
                 {(() => {
-                  const resolvedSec: SectionId | null =
-                    normalizeSectionId(activeLesson?.code) ||
-                    normalizeSectionId(activeLesson?.slug);
-                  return resolvedSec === "D1-S5" ? <IPv4MasteryStudio key="sim-d1-s5" /> : null;
+                  const d1Sec: Domain1SectionId | null =
+                    parseDomain1SectionId(activeLesson?.code) ||
+                    parseDomain1SectionId(activeLesson?.slug);
+                  const allowed = d1Sec ? filterSectionSimulators(d1Sec, ["IPv4MasteryStudio"]) : [];
+                  return allowed.includes("IPv4MasteryStudio") ? <IPv4MasteryStudio key={`sim-${d1Sec}`} /> : null;
                 })()}
                 <AcademyRenderingEngine
                   lessonSlug={activeLesson.slug}
