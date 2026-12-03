@@ -9,7 +9,7 @@ from sqlalchemy import select, text
 
 from app.core.config import settings
 from app.db.session import AsyncSessionLocal, engine
-from app.models.domain import Base, LabTemplate, LabCategory, Badge
+from app.models.domain import Base, LabTemplate, LabCategory, Badge, AcademicTrack, AcademyCourse
 from app.api.v1 import auth, labs, terminal, analytics, admin, certificates, academy
 from app.services.reaper import container_reaper_loop
 
@@ -105,6 +105,54 @@ async def lifespan(app: FastAPI):
         await conn.execute(text("ALTER TABLE lab_templates ADD COLUMN IF NOT EXISTS instructor_id UUID REFERENCES users(id)"))
         await conn.execute(text("ALTER TABLE certificates ADD COLUMN IF NOT EXISTS instructor_name VARCHAR(150) NOT NULL DEFAULT 'Brian David Amai'"))
         await conn.execute(text("ALTER TABLE certificates ADD COLUMN IF NOT EXISTS instructor_role VARCHAR(150) NOT NULL DEFAULT 'Lead Instructor'"))
+        await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS requested_tracks JSON NOT NULL DEFAULT '[]'::json"))
+
+    async with AsyncSessionLocal() as track_db:
+        existing_track = (await track_db.execute(select(AcademicTrack))).scalars().first()
+        if not existing_track:
+            track_db.add_all([
+                AcademicTrack(
+                    slug="networking",
+                    title="Networking",
+                    code="NET-DEPT",
+                    description="Enterprise Routing, Switching, Campus Architecture, WAN, and IP Services.",
+                    display_order=1,
+                ),
+                AcademicTrack(
+                    slug="cybersecurity",
+                    title="Cybersecurity",
+                    code="SEC-DEPT",
+                    description="Perimeter Defense, Zero-Trust Access, SOC Operations, and Threat Detection.",
+                    display_order=2,
+                ),
+                AcademicTrack(
+                    slug="cloud-devops",
+                    title="Cloud & DevOps",
+                    code="CLD-DEPT",
+                    description="Cloud Infrastructure, Kubernetes Orchestration, Linux Systems, and CI/CD.",
+                    display_order=3,
+                ),
+                AcademicTrack(
+                    slug="network-automation",
+                    title="Network Automation",
+                    code="AUTO-DEPT",
+                    description="Python NetDevOps, RESTCONF/NETCONF, YANG Models, Ansible, and GitOps.",
+                    display_order=4,
+                ),
+            ])
+            await track_db.flush()
+            track_db.add_all([
+                AcademyCourse(
+                    slug="ccna-200-301",
+                    track_slug="networking",
+                    title="Cisco CCNA 200-301 Enterprise Mastery",
+                    code="CCNA-301",
+                    description="Complete 6-Domain, 55-Section Cisco CCNA curriculum with isolated labs, troubleshooting tickets, interactive simulators, and capstone verification.",
+                    route_path="/academy/ccna-v2",
+                ),
+            ])
+            await track_db.commit()
+
     await seed_initial_labs()
     await seed_curriculum_labs()
     await seed_ccna_v1()

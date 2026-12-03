@@ -10,7 +10,8 @@ from app.db.session import get_db
 from app.models.domain import (
     User, UserRole, CourseModule, ModuleProgress, LabTemplate,
     LabSession, SessionStatus, Badge, UserBadge, DailyStreak,
-    LabAssignment, Certificate, CourseInstructorAssignment, StudentCourseEnrollment
+    LabAssignment, Certificate, CourseInstructorAssignment, StudentCourseEnrollment,
+    AcademicTrack, AcademyCourse, TrackInstructorAssignment
 )
 
 router = APIRouter(prefix="/academy", tags=["ccna-academy"])
@@ -482,3 +483,55 @@ async def select_course_instructor(
         )
     await db.commit()
     return {"status": "enrolled", "course_slug": course_slug, "instructor_id": str(inst.id), "instructor_name": inst.full_name}
+
+
+@router.get("/tracks")
+async def list_public_tracks_and_courses(db: AsyncSession = Depends(get_db)):
+    tracks = (
+        await db.execute(
+            select(AcademicTrack)
+            .where(AcademicTrack.is_active.is_(True))
+            .order_by(AcademicTrack.display_order.asc(), AcademicTrack.created_at.asc())
+        )
+    ).scalars().all()
+    courses = (
+        await db.execute(
+            select(AcademyCourse)
+            .where(AcademyCourse.is_active.is_(True))
+            .order_by(AcademyCourse.created_at.asc())
+        )
+    ).scalars().all()
+    track_assigns = (await db.execute(select(TrackInstructorAssignment))).scalars().all()
+    users = (await db.execute(select(User).where(User.is_active.is_(True)))).scalars().all()
+    user_map = {u.id: u for u in users}
+
+    result = []
+    for t in tracks:
+        t_courses = [
+            {
+                "id": str(c.id),
+                "slug": c.slug,
+                "track_slug": c.track_slug,
+                "title": c.title,
+                "code": c.code,
+                "description": c.description,
+                "route_path": c.route_path,
+            }
+            for c in courses
+            if c.track_slug == t.slug
+        ]
+        faculty = []
+        for ta in track_assigns:
+            if ta.track_slug == t.slug and ta.instructor_id in user_map:
+                u = user_map[ta.instructor_id]
+                faculty.append({"id": str(u.id), "full_name": u.full_name, "bio": u.instructor_bio or "Approved Track Faculty"})
+        result.append({
+            "id": str(t.id),
+            "slug": t.slug,
+            "title": t.title,
+            "code": t.code,
+            "description": t.description,
+            "courses": t_courses,
+            "faculty": faculty,
+        })
+    return {"tracks": result}

@@ -11,6 +11,7 @@ class UserCreate(BaseModel):
     country: str = "Global"
     role: UserRole = UserRole.STUDENT
     instructor_bio: Optional[str] = None
+    requested_tracks: List[str] = []
 
 class UserOut(BaseModel):
     id: UUID
@@ -22,6 +23,7 @@ class UserOut(BaseModel):
     is_active: bool
     instructor_status: str = "none"
     instructor_bio: Optional[str] = None
+    requested_tracks: List[str] = []
 
     class Config:
         from_attributes = True

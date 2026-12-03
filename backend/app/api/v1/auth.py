@@ -31,6 +31,7 @@ async def register(user_in: UserCreate, request: Request, db: AsyncSession = Dep
         country=user_in.country,
         instructor_status=instructor_status,
         instructor_bio=(user_in.instructor_bio or "").strip() or None,
+        requested_tracks=list(dict.fromkeys(user_in.requested_tracks or [])) if wants_instructor else [],
     )
     db.add(user)
     await db.flush()

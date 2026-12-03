@@ -41,6 +41,7 @@ class User(Base):
     is_active = Column(Boolean, default=True, nullable=False)
     instructor_status = Column(String(32), default="none", nullable=False)
     instructor_bio = Column(Text, nullable=True)
+    requested_tracks = Column(JSON, default=list, nullable=False)
     xp_points = Column(Integer, default=0, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
@@ -230,3 +231,40 @@ class StudentCourseEnrollment(Base):
     course_slug = Column(String(120), nullable=False, index=True)
     instructor_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
     enrolled_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class AcademicTrack(Base):
+    __tablename__ = "academic_tracks"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    slug = Column(String(120), unique=True, nullable=False, index=True)
+    title = Column(String(150), nullable=False)
+    code = Column(String(64), nullable=False, default="TRACK")
+    description = Column(Text, nullable=False, default="")
+    display_order = Column(Integer, default=1, nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class AcademyCourse(Base):
+    __tablename__ = "academy_courses"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    slug = Column(String(120), unique=True, nullable=False, index=True)
+    track_slug = Column(String(120), ForeignKey("academic_tracks.slug"), nullable=False, index=True)
+    title = Column(String(200), nullable=False)
+    code = Column(String(64), nullable=False, default="COURSE")
+    description = Column(Text, nullable=False, default="")
+    route_path = Column(String(255), nullable=False, default="/academy/ccna-v2")
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class TrackInstructorAssignment(Base):
+    __tablename__ = "track_instructor_assignments"
+    __table_args__ = (UniqueConstraint("track_slug", "instructor_id", name="uq_track_instructor"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    track_slug = Column(String(120), ForeignKey("academic_tracks.slug"), nullable=False, index=True)
+    instructor_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

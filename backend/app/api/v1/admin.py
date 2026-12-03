@@ -1,7 +1,7 @@
 # backend/app/api/v1/admin.py
 import shutil
 from datetime import datetime
-from typing import Optional
+from typing import Optional, List
 from uuid import UUID
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -12,7 +12,8 @@ from sqlalchemy.orm import selectinload
 from app.db.session import get_db
 from app.models.domain import (
     User, UserRole, LabSession, SessionStatus, AuditLog,
-    LabTemplate, CourseInstructorAssignment, StudentCourseEnrollment
+    LabTemplate, CourseInstructorAssignment, StudentCourseEnrollment,
+    AcademicTrack, AcademyCourse, TrackInstructorAssignment
 )
 from app.core.security import require_admin
 from app.core.rate_limit import redis_client
@@ -29,6 +30,31 @@ MANAGED_COURSES = [
     {"slug": "ccna-v1", "title": "CCNA 200-301 V1 Core Track"},
     {"slug": "capstone", "title": "Enterprise Network Architecture Capstone"},
 ]
+
+
+class TrackCreatePayload(BaseModel):
+    slug: str = Field(..., min_length=2, max_length=120)
+    title: str = Field(..., min_length=2, max_length=150)
+    code: str = Field(default="DEPT", max_length=64)
+    description: str = ""
+
+
+class CourseCreatePayload(BaseModel):
+    slug: str = Field(..., min_length=2, max_length=120)
+    track_slug: str
+    title: str = Field(..., min_length=2, max_length=200)
+    code: str = Field(default="COURSE", max_length=64)
+    description: str = ""
+    route_path: str = "/academy/ccna-v2"
+
+
+class InstructorReviewPayload(BaseModel):
+    decision: str
+    approved_tracks: Optional[List[str]] = None
+
+
+class InstructorTracksUpdatePayload(BaseModel):
+    track_slugs: List[str]
 
 
 class CreditSyncPayload(BaseModel):
@@ -114,6 +140,14 @@ async def admin_overview(
     ).scalars().all()
     user_map = {str(u.id): u for u in users}
 
+    tracks_all = (
+        await db.execute(select(AcademicTrack).order_by(AcademicTrack.display_order.asc(), AcademicTrack.created_at.asc()))
+    ).scalars().all()
+    track_assigns = (await db.execute(select(TrackInstructorAssignment))).scalars().all()
+    tracks_by_user: dict[str, list[str]] = {}
+    for ta in track_assigns:
+        tracks_by_user.setdefault(str(ta.instructor_id), []).append(ta.track_slug)
+
     pending_instructors = [
         {
             "id": str(u.id),
@@ -121,6 +155,7 @@ async def admin_overview(
             "full_name": u.full_name,
             "country": u.country,
             "bio": u.instructor_bio or "No specialization summary provided.",
+            "requested_tracks": list(getattr(u, "requested_tracks", None) or []),
             "created_at": u.created_at,
         }
         for u in users
@@ -134,6 +169,8 @@ async def admin_overview(
             "full_name": u.full_name,
             "role": u.role.value,
             "bio": u.instructor_bio or ("Lead Network Architect & Academic Director" if u.role == UserRole.ADMIN else "Approved Track Instructor"),
+            "requested_tracks": list(getattr(u, "requested_tracks", None) or []),
+            "allocated_tracks": [t.slug for t in tracks_all] if u.role == UserRole.ADMIN else tracks_by_user.get(str(u.id), []),
         }
         for u in users
         if u.is_active and (
@@ -153,8 +190,18 @@ async def admin_overview(
 
     enrollments = (await db.execute(select(StudentCourseEnrollment))).scalars().all()
 
+    db_courses = (await db.execute(select(AcademyCourse).order_by(AcademyCourse.created_at.asc()))).scalars().all()
+    combined_courses = [
+        {"slug": dc.slug, "title": dc.title, "track_slug": dc.track_slug, "code": dc.code, "route_path": dc.route_path}
+        for dc in db_courses
+    ]
+    seen_course_slugs = {c["slug"] for c in combined_courses}
+    for mc in MANAGED_COURSES:
+        if mc["slug"] not in seen_course_slugs:
+            combined_courses.append({**mc, "track_slug": "networking", "code": mc["slug"].upper(), "route_path": "/academy/ccna-v2"})
+
     courses_payload = []
-    for c in MANAGED_COURSES:
+    for c in combined_courses:
         c_assigns = [a for a in assigns if a.course_slug == c["slug"]]
         assigned_list = []
         for a in c_assigns:
@@ -181,6 +228,9 @@ async def admin_overview(
         courses_payload.append({
             "slug": c["slug"],
             "title": c["title"],
+            "track_slug": c.get("track_slug", "networking"),
+            "code": c.get("code", "COURSE"),
+            "route_path": c.get("route_path", "/academy/ccna-v2"),
             "enrolled_students": enrolled_count,
             "assigned_instructors": assigned_list,
         })
@@ -225,6 +275,7 @@ async def admin_overview(
             "total_lab_compute_minutes": round(total_lab_minutes, 1),
             "estimated_remaining_hours": remaining_hours,
         },
+        "tracks": [{"id": str(t.id), "slug": t.slug, "title": t.title, "code": t.code, "description": t.description} for t in tracks_all],
         "pending_instructors": pending_instructors,
         "approved_instructors": approved_instructors,
         "courses": courses_payload,
@@ -267,15 +318,68 @@ async def admin_overview(
     }
 
 
-@router.post("/instructors/{user_id}/review")
-async def review_instructor_application(
-    user_id: UUID,
-    decision: str,
+@router.post("/tracks")
+async def create_academic_track(
+    payload: TrackCreatePayload,
     request: Request,
     db: AsyncSession = Depends(get_db),
     current_admin: User = Depends(require_admin),
 ):
-    if decision not in ("approve", "reject"):
+    slug = payload.slug.strip().lower().replace(" ", "-")
+    exists = (await db.execute(select(AcademicTrack).where(AcademicTrack.slug == slug))).scalar_one_or_none()
+    if exists:
+        raise HTTPException(status_code=400, detail="Track slug already exists")
+    track = AcademicTrack(
+        slug=slug,
+        title=payload.title.strip(),
+        code=payload.code.strip().upper(),
+        description=payload.description.strip(),
+    )
+    db.add(track)
+    db.add(AuditLog(user_id=current_admin.id, action="TRACK_CREATED", resource=f"track:{slug}", ip_address=request.client.host if request.client else None))
+    await db.commit()
+    return {"status": "created", "slug": slug}
+
+
+@router.post("/courses")
+async def create_academy_course(
+    payload: CourseCreatePayload,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    track = (await db.execute(select(AcademicTrack).where(AcademicTrack.slug == payload.track_slug))).scalar_one_or_none()
+    if not track:
+        raise HTTPException(status_code=404, detail="Parent Academic Track not found")
+    slug = payload.slug.strip().lower().replace(" ", "-")
+    exists = (await db.execute(select(AcademyCourse).where(AcademyCourse.slug == slug))).scalar_one_or_none()
+    if exists:
+        raise HTTPException(status_code=400, detail="Course slug already exists")
+    course = AcademyCourse(
+        slug=slug,
+        track_slug=track.slug,
+        title=payload.title.strip(),
+        code=payload.code.strip().upper(),
+        description=payload.description.strip(),
+        route_path=payload.route_path.strip() or "/academy/ccna-v2",
+    )
+    db.add(course)
+    db.add(AuditLog(user_id=current_admin.id, action="COURSE_CREATED", resource=f"{track.slug}/{slug}", ip_address=request.client.host if request.client else None))
+    await db.commit()
+    return {"status": "created", "slug": slug, "track_slug": track.slug}
+
+
+@router.post("/instructors/{user_id}/review")
+async def review_instructor_application(
+    user_id: UUID,
+    request: Request,
+    decision: Optional[str] = None,
+    payload: Optional[InstructorReviewPayload] = None,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    final_decision = (payload.decision if payload else decision) or ""
+    if final_decision not in ("approve", "reject"):
         raise HTTPException(status_code=400, detail="Decision must be 'approve' or 'reject'")
 
     res = await db.execute(select(User).where(User.id == user_id))
@@ -283,14 +387,22 @@ async def review_instructor_application(
     if not target:
         raise HTTPException(status_code=404, detail="Applicant not found")
 
-    if decision == "approve":
+    if final_decision == "approve":
         target.role = UserRole.INSTRUCTOR
         target.instructor_status = "approved"
+        chosen_tracks = payload.approved_tracks if (payload and payload.approved_tracks is not None) else list(getattr(target, "requested_tracks", None) or [])
+        await db.execute(delete(TrackInstructorAssignment).where(TrackInstructorAssignment.instructor_id == target.id))
+        for t_slug in dict.fromkeys(chosen_tracks):
+            t_exists = (await db.execute(select(AcademicTrack).where(AcademicTrack.slug == t_slug))).scalar_one_or_none()
+            if t_exists:
+                db.add(TrackInstructorAssignment(track_slug=t_slug, instructor_id=target.id))
         action_name = "INSTRUCTOR_APPROVED"
     else:
         target.role = UserRole.STUDENT
         target.instructor_status = "rejected"
-        action_name = "INSTRUCTOR_REJECTED"
+        await db.execute(delete(TrackInstructorAssignment).where(TrackInstructorAssignment.instructor_id == target.id))
+        await db.execute(delete(CourseInstructorAssignment).where(CourseInstructorAssignment.instructor_id == target.id))
+        action_name = "INSTRUCTOR_DEAPPROVED"
 
     db.add(
         AuditLog(
@@ -304,6 +416,27 @@ async def review_instructor_application(
     return {"status": target.instructor_status, "user_id": str(target.id)}
 
 
+@router.put("/instructors/{user_id}/tracks")
+async def reallocate_instructor_tracks(
+    user_id: UUID,
+    payload: InstructorTracksUpdatePayload,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    target = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not target:
+        raise HTTPException(status_code=404, detail="Instructor not found")
+    await db.execute(delete(TrackInstructorAssignment).where(TrackInstructorAssignment.instructor_id == target.id))
+    for t_slug in dict.fromkeys(payload.track_slugs):
+        t_exists = (await db.execute(select(AcademicTrack).where(AcademicTrack.slug == t_slug))).scalar_one_or_none()
+        if t_exists:
+            db.add(TrackInstructorAssignment(track_slug=t_slug, instructor_id=target.id))
+    db.add(AuditLog(user_id=current_admin.id, action="INSTRUCTOR_TRACKS_REALLOCATED", resource=f"user:{target.email}->{','.join(payload.track_slugs)}", ip_address=request.client.host if request.client else None))
+    await db.commit()
+    return {"status": "reallocated", "track_slugs": payload.track_slugs}
+
+
 @router.post("/courses/assign-instructor")
 async def assign_course_instructor(
     payload: CourseInstructorAssignPayload,
@@ -311,7 +444,8 @@ async def assign_course_instructor(
     db: AsyncSession = Depends(get_db),
     current_admin: User = Depends(require_admin),
 ):
-    course_meta = next((c for c in MANAGED_COURSES if c["slug"] == payload.course_slug), None)
+    db_c = (await db.execute(select(AcademyCourse).where(AcademyCourse.slug == payload.course_slug))).scalar_one_or_none()
+    course_meta = {"slug": db_c.slug, "title": db_c.title} if db_c else next((c for c in MANAGED_COURSES if c["slug"] == payload.course_slug), None)
     if not course_meta:
         raise HTTPException(status_code=404, detail="Course slug not found")
 
