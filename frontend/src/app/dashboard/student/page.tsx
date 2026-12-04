@@ -17,6 +17,8 @@ export default function StudentDashboard() {
   const [pendingSwitchLab, setPendingSwitchLab] = useState<any | null>(null);
   const [certificates, setCertificates] = useState<CertificateData[]>([]);
   const [selectedCert, setSelectedCert] = useState<CertificateData | null>(null);
+  const [upgradePrompt, setUpgradePrompt] = useState<{ message: string; secondsLeft: number } | null>(null);
+  const [launchError, setLaunchError] = useState<string | null>(null);
 
   const loadActiveSessions = () => {
     api.get("/labs/sessions/active").then((res) => setActiveSessions(res.data || [])).catch(() => {});
@@ -41,6 +43,18 @@ export default function StudentDashboard() {
     });
   }, [labs]);
 
+  useEffect(() => {
+    if (!upgradePrompt) return;
+    if (upgradePrompt.secondsLeft <= 0) {
+      router.push("/pricing");
+      return;
+    }
+    const timer = setTimeout(() => {
+      setUpgradePrompt((prev) => (prev ? { ...prev, secondsLeft: prev.secondsLeft - 1 } : null));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [upgradePrompt, router]);
+
   const activeSession = activeSessions[0] || null;
 
   const launchLab = async (lab: any, forceReplace = false) => {
@@ -61,7 +75,14 @@ export default function StudentDashboard() {
       router.push(`/lab/${data.id}`);
     } catch (err: any) {
       loadActiveSessions();
-      alert(err.response?.data?.detail || "Failed to provision topology");
+      const status = err.response?.status;
+      const detail = err.response?.data?.detail || "Monthly lab limit reached for your current plan.";
+      if (status === 402) {
+        setUpgradePrompt({ message: detail, secondsLeft: 5 });
+      } else {
+        setLaunchError(detail);
+        setTimeout(() => setLaunchError(null), 5000);
+      }
     } finally {
       setLaunchingId(null);
     }
@@ -276,6 +297,39 @@ export default function StudentDashboard() {
           );
         })}
       </div>
+      {launchError && (
+        <div className="fixed bottom-6 right-6 z-50 max-w-md rounded-xl border border-rose-500/40 bg-slate-900/95 px-4 py-3 text-xs text-rose-200 shadow-2xl backdrop-blur">
+          {launchError}
+        </div>
+      )}
+      {upgradePrompt && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="max-w-md w-full rounded-2xl border border-amber-500/40 bg-slate-900 p-6 shadow-2xl text-center space-y-4">
+            <div className="mx-auto w-12 h-12 rounded-full bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-bold text-white">Plan Limit Reached</h3>
+            <p className="text-sm text-slate-300 leading-relaxed">{upgradePrompt.message}</p>
+            <p className="text-xs font-mono text-amber-300">
+              Redirecting to upgrade plans in {upgradePrompt.secondsLeft}s...
+            </p>
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <button
+                onClick={() => setUpgradePrompt(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition"
+              >
+                Stay Here
+              </button>
+              <button
+                onClick={() => router.push("/pricing")}
+                className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 transition"
+              >
+                Upgrade Plan Now <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {selectedCert && (
         <CertificateModal cert={selectedCert} onClose={() => setSelectedCert(null)} />
       )}

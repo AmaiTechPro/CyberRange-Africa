@@ -132,7 +132,7 @@ async def start_lab_session(
     if not usage["is_unlimited"] and usage["remaining_minutes"] <= 0:
         raise HTTPException(
             status_code=402,
-            detail=f"Monthly lab compute quota exhausted ({usage['used_minutes']}/{usage['quota_minutes']} mins used on {usage['tier_name']}). Upgrade to a Track Pass or CyberRange Pro at /pricing to launch more topologies.",
+            detail=f"Monthly lab limit reached for your {usage['tier_name']} plan. Upgrade your plan to continue launching live topologies.",
         )
 
     alive_sessions = await _reconcile_user_sessions(db, user.id)
