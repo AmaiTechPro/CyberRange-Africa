@@ -372,42 +372,40 @@ function ProfileHubContent() {
             <p className="text-sm text-slate-400">Your completed and attempted labs will appear on your transcript automatically.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-800 text-slate-400 uppercase">
-                    <th className="py-2.5 pr-4">Lab / Course Title</th>
-                    <th className="py-2.5 px-3">Track</th>
-                    <th className="py-2.5 px-3">Status</th>
-                    <th className="py-2.5 px-3">Score</th>
-                    <th className="py-2.5 pl-3 text-right">Verification ID</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/70">
-                  {records.map((r) => (
-                    <tr key={r.session_id} className="text-slate-200">
-                      <td className="py-3 pr-4 font-semibold">{r.title}</td>
-                      <td className="py-3 px-3 uppercase text-slate-400">{r.category}</td>
-                      <td className="py-3 px-3">
-                        {r.certificate_number ? (
-                          <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Passed
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-amber-400">
-                            <Clock className="w-3.5 h-3.5" /> In Progress
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-3 font-mono">
-                        {r.score}/{r.max_points}
-                      </td>
-                      <td className="py-3 pl-3 text-right font-mono text-emerald-400">
-                        {r.certificate_number || "—"}
-                      </td>
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-800 text-slate-400 uppercase">
+                      <th className="py-2.5 pr-4">Lab / Course Title</th>
+                      <th className="py-2.5 px-3">Track</th>
+                      <th className="py-2.5 px-3">Instructor</th>
+                      <th className="py-2.5 px-3">Started</th>
+                      <th className="py-2.5 px-3">Completed</th>
+                      <th className="py-2.5 px-3">Score</th>
+                      <th className="py-2.5 pl-3 text-right">Credential Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/70">
+                    {records.map((r) => (
+                      <tr key={r.session_id} className="text-slate-200">
+                        <td className="py-3 pr-4 font-semibold">{r.title}</td>
+                        <td className="py-3 px-3 uppercase text-slate-400">{r.category}</td>
+                        <td className="py-3 px-3 text-slate-300">{r.instructor_name || "Prof. Brian David Amai"}</td>
+                        <td className="py-3 px-3 text-slate-400">{r.started_at ? new Date(r.started_at).toLocaleDateString() : "—"}</td>
+                        <td className="py-3 px-3 text-slate-400">{r.completed_at ? new Date(r.completed_at).toLocaleDateString() : "—"}</td>
+                        <td className="py-3 px-3 font-mono">{r.score}/{r.max_points}</td>
+                        <td className="py-3 pl-3 text-right font-mono">
+                          {r.certificate_number && r.is_unlocked ? (
+                            <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold"><CheckCircle2 className="w-3.5 h-3.5" /> {r.certificate_number}</span>
+                          ) : r.certificate_number ? (
+                            <span className="inline-flex items-center gap-1 text-amber-400"><Lock className="w-3.5 h-3.5" /> Locked Preview</span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-slate-400"><Clock className="w-3.5 h-3.5" /> In Progress</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
             </div>
           )}
         </section>
