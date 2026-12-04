@@ -79,3 +79,68 @@ async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends
 @router.get("/me", response_model=UserOut)
 async def get_profile(current_user: User = Depends(get_current_user)):
     return current_user
+
+from typing import Optional
+from pydantic import BaseModel, Field
+from sqlalchemy import update
+from app.models.domain import Certificate
+
+
+class ProfileUpdateIn(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    country: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    instructor_bio: Optional[str] = Field(default=None, max_length=1000)
+    current_password: Optional[str] = None
+    new_password: Optional[str] = Field(default=None, min_length=8, max_length=128)
+
+
+@router.patch("/me", response_model=UserOut)
+async def update_profile(
+    payload: ProfileUpdateIn,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    changed = False
+    if payload.full_name is not None:
+        clean_name = payload.full_name.strip()
+        if len(clean_name) < 2:
+            raise HTTPException(status_code=400, detail="Full name must be at least 2 characters")
+        if clean_name != current_user.full_name:
+            current_user.full_name = clean_name
+            await db.execute(
+                update(Certificate)
+                .where(Certificate.user_id == current_user.id)
+                .values(recipient_name=clean_name)
+            )
+            changed = True
+
+    if payload.country is not None:
+        clean_country = payload.country.strip()
+        if clean_country and clean_country != current_user.country:
+            current_user.country = clean_country
+            changed = True
+
+    if payload.instructor_bio is not None:
+        current_user.instructor_bio = payload.instructor_bio.strip() or None
+        changed = True
+
+    if payload.new_password:
+        if not payload.current_password or not verify_password(payload.current_password, current_user.hashed_password):
+            raise HTTPException(status_code=400, detail="Current password is incorrect")
+        current_user.hashed_password = get_password_hash(payload.new_password)
+        changed = True
+
+    if changed:
+        db.add(
+            AuditLog(
+                user_id=current_user.id,
+                action="USER_PROFILE_UPDATED",
+                resource=f"user:{current_user.email}",
+                ip_address=request.client.host if request.client else None,
+            )
+        )
+        await db.commit()
+        await db.refresh(current_user)
+
+    return current_user
