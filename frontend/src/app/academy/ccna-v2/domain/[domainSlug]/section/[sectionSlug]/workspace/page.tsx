@@ -27,6 +27,7 @@ import { D1S10CompleteWorkbenchSuite } from "@/components/academy/D1S10WirelessW
 import { D1S11CompleteWorkbenchSuite } from "@/components/academy/D1S11CloudVirtWorkbenches";
 import { D1S12CompleteWorkbenchSuite } from "@/components/academy/D1S12SecurityWorkbenches";
 import { D2S1CompleteWorkbenchSuite } from "@/components/academy/D2S1SwitchingWorkbenches";
+import { D2S2CompleteWorkbenchSuite } from "@/components/academy/D2S2VlanWorkbenches";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -454,6 +455,7 @@ function IsolatedCcnaV2WorkspaceContent() {
           {section.id === "D1-S11" && <D1S11CompleteWorkbenchSuite />}
           {section.id === "D1-S12" && <D1S12CompleteWorkbenchSuite />}
           {section.id === "D2-S1" && <D2S1CompleteWorkbenchSuite />}
+          {section.id === "D2-S2" && <D2S2CompleteWorkbenchSuite />}
           {section.simulators.length === 0 && (
             <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-6 text-xs text-slate-300">
               No simulators are scoped to <strong>{section.id}</strong>. Simulators from D1-S4 through D1-S12 are

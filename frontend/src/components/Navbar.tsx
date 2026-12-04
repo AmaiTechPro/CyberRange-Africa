@@ -114,7 +114,7 @@ function NavbarContent() {
           >
             <AcademyLogo size={28} />
             <span className="tracking-tight text-sm sm:text-base">
-              CyberRange <span className="text-emerald-400">{isAdmin ? "Governance" : "Academy"}</span>
+              CyberRange <span className="text-emerald-400">{isAdmin ? "Governance" : "Learning Center"}</span>
             </span>
           </Link>
 
