@@ -194,7 +194,7 @@ async def seed_domain_2_section_1(db: AsyncSession) -> Dict[str, Any]:
                 ["Switch# show mac address-table dynamic", "Switch# show interfaces status", "Switch# show interfaces GigabitEthernet0/1 counters errors"],
             ),
             (
-                "EXAM_ALERT",
+                "EXAM_STRATEGY",
                 "CCNA 200-301 Exam Alert & Traps",
                 f"Cisco exam questions on **{title}** frequently test two critical rules:\n"
                 f"1. **Switches NEVER forward a frame back out the exact ingress port** on which it arrived (split-horizon / same-port filtering).\n"
@@ -202,19 +202,19 @@ async def seed_domain_2_section_1(db: AsyncSession) -> Dict[str, Any]:
                 ["Switch# show mac address-table aging-time"],
             ),
             (
-                "TROUBLESHOOTING",
+                "CLI_WALKTHROUGH",
                 "NOC Troubleshooting & Verification Workflow",
                 f"When isolating Layer 2 issues related to **{title}**, inspect interface duplex/speed negotiation, FCS/CRC error counters, and dynamic CAM table bindings before assuming a routing failure.",
                 ["Switch# show interfaces Gi0/1 | include duplex|CRC|input errors", "Switch# clear mac address-table dynamic"],
             ),
             (
-                "REAL_WORLD",
+                "ARCHITECTURE_DIAGRAM",
                 "Enterprise Campus Production Context",
                 f"In modern enterprise access closets (Cisco Catalyst 9200/9300), **{title}** operates inside dedicated non-blocking ASIC pipelines at multi-gigabit line rates with PoE+ powering IP phones and Wi-Fi 6/6E APs.",
                 ["Switch# show platform hardware fed switch active fwd-asic drops"],
             ),
             (
-                "CAREER",
+                "PACKET_ANATOMY",
                 "Network Engineering Role Readiness",
                 f"Mastering **{title}** builds the foundational mental model required for VLAN segmentation (`D2-S2`), 802.1Q trunking (`D2-S4`), Spanning Tree Protocol (`D2-S7`), and Port Security (`D5-S7`).",
                 [],
@@ -270,7 +270,7 @@ async def seed_domain_2_section_1(db: AsyncSession) -> Dict[str, Any]:
                 AcademyKnowledgeCheck(
                     lesson_id=lesson.id,
                     objective_id=obj.id,
-                    question_type="MULTIPLE_CHOICE",
+                    question_type="SINGLE_CHOICE",
                     prompt=f"[{code} · {q_type} #{q_num}] In {title}, how does an enterprise Layer 2 switch process an incoming Ethernet frame?",
                     options_json=options,
                     correct_answers_json=["A"],
@@ -453,7 +453,7 @@ async def seed_domain_2_section_1(db: AsyncSession) -> Dict[str, Any]:
                 category=cs_cat,
                 content_markdown=cs_md,
                 reference_tables_json=[],
-                ios_commands_json=cs_cmds,
+                ios_commands_json=[{"command": c, "description": "Cisco IOS verification/configuration"} for c in cs_cmds],
                 display_order=200 + idx,
             )
         )
@@ -492,7 +492,7 @@ async def seed_domain_2_section_1(db: AsyncSession) -> Dict[str, Any]:
             AcademyExamQuestion(
                 exam_id=exam.id,
                 objective_id=obj.id,
-                question_type="MULTIPLE_CHOICE",
+                question_type="SINGLE_CHOICE",
                 prompt=f"[D2-S1-QZ{i:02d} · {diff}] A 24-port Cisco Catalyst switch has 18 active ports in VLAN 10. A frame arrives on Gi0/1 with an unknown unicast Destination MAC. Out how many ports does the switch transmit this frame, and how does it update its CAM table?",
                 options_json=[
                     {"id": "A", "text": "Transmits out 17 ports (all other active ports in VLAN 10) and learns/refreshes the Source MAC on Gi0/1"},
