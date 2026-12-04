@@ -212,6 +212,7 @@ async def get_student_transcript(
             continue
         seen_templates.add(tmpl.id)
         matching_cert = next((c for c in certs if c["lab_template_id"] == str(tmpl.id)), None)
+        inst_name, _ = await resolve_instructor_for_user(db, user.id, lab_template_id=tmpl.id)
         records.append({
             "session_id": str(sess.id),
             "title": tmpl.title,
@@ -220,7 +221,11 @@ async def get_student_transcript(
             "status": sess.status.value if hasattr(sess.status, "value") else str(sess.status),
             "score": sess.score,
             "max_points": tmpl.max_points,
-            "completed_at": (matching_cert["issued_at"] if matching_cert else sess.started_at.isoformat()),
+            "duration_minutes": getattr(tmpl, "duration_minutes", 60),
+            "instructor_name": (matching_cert["instructor_name"] if matching_cert else inst_name),
+            "started_at": sess.started_at.isoformat() if sess.started_at else None,
+            "completed_at": (matching_cert["issued_at"] if matching_cert else (sess.started_at.isoformat() if sess.started_at else None)),
+            "is_unlocked": bool(matching_cert["is_unlocked"]) if matching_cert else False,
             "certificate_number": matching_cert["certificate_number"] if matching_cert else None,
         })
 
@@ -229,6 +234,8 @@ async def get_student_transcript(
             "full_name": user.full_name,
             "email": user.email,
             "country": user.country,
+            "role": user.role.value,
+            "plan_tier": getattr(user, "plan_tier", "explorer"),
             "xp_points": user.xp_points,
         },
         "academy": {
