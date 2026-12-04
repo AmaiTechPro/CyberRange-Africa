@@ -663,24 +663,19 @@ function AdminDashboardContent() {
                     Track: {course.track_slug}
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {(course.assigned_instructors || []).map((ai: any) => (
-                    <span
-                      key={ai.id}
-                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-[11px] text-slate-200"
-                    >
-                      {ai.full_name}
-                      <button
-                        type="button"
-                        onClick={() => removeCourseFaculty(course.slug, ai.id)}
-                        className="text-rose-400 hover:text-rose-300 font-bold"
-                        title="Remove instructor"
-                      >
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(course.assigned_instructors || []).map((ai: any) => {
+                      const tid = ai.instructor_id || ai.id;
+                      return (
+                        <span key={`${course.slug}-${tid}`} className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-[11px] text-slate-200">
+                          {ai.full_name}
+                          {ai.assignment_id === "default" ? <span className="text-[10px] text-slate-400">(Default)</span> : (
+                            <button type="button" onClick={() => removeCourseFaculty(course.slug, tid)} className="text-rose-400 hover:text-rose-300 font-bold" title="Remove instructor">×</button>
+                          )}
+                        </span>
+                      );
+                    })}
+                  </div>
                 <div className="flex gap-2">
                   <select
                     value={selectedCourseInstructor[course.slug] || ""}
