@@ -58,6 +58,18 @@ import {
   VlanSecurityDesigner,
   ScalabilityAnalyzer,
 } from "./D2S3VlanDesignWorkbenches";
+import {
+  Frame8021QVisualizer,
+  TrunkLinkSimulator,
+  TaggedFrameExplorer,
+  NativeVlanAnalyzer,
+  VlanTransportVisualizer,
+  TrunkVerificationExplorer,
+  AllowedVlanSimulator,
+  EnterpriseTrunkDesigner,
+  MultiSwitchTrafficExplorer,
+  TrunkTroubleshootingSimulator,
+} from "./D2S4TrunkingWorkbenches";
 
 export interface AcademyRegistryEntry {
   id: string;
@@ -213,6 +225,16 @@ export const ACADEMY_COMPONENT_REGISTRY: Record<string, AcademyRegistryEntry> = 
   IoTSegmentationExplorer: { id: "IoTSegmentationExplorer", category: "VISUALIZER", description: "Zero-trust IoT & building facilities VLAN segmentation explorer.", supportsSections: ["D2-S3"], render: () => <IoTSegmentationExplorer /> },
   VlanSecurityDesigner: { id: "VlanSecurityDesigner", category: "VISUALIZER", description: "Native VLAN 998, Blackhole 999 & DTP hardening designer.", supportsSections: ["D2-S3"], render: () => <VlanSecurityDesigner /> },
   ScalabilityAnalyzer: { id: "ScalabilityAnalyzer", category: "VISUALIZER", description: "3-year host growth & <=250 broadcast domain capacity analyzer.", supportsSections: ["D2-S3"], render: () => <ScalabilityAnalyzer /> },
+  Frame8021QVisualizer: { id: "Frame8021QVisualizer", category: "VISUALIZER", description: "IEEE 802.1Q frame tag & TCI visualizer.", supportsSections: ["D2-S4"], render: () => <Frame8021QVisualizer /> },
+  TrunkLinkSimulator: { id: "TrunkLinkSimulator", category: "VISUALIZER", description: "Trunk link mode & DTP simulator.", supportsSections: ["D2-S4"], render: () => <TrunkLinkSimulator /> },
+  TaggedFrameExplorer: { id: "TaggedFrameExplorer", category: "VISUALIZER", description: "Tagged frame hop-by-hop explorer.", supportsSections: ["D2-S4"], render: () => <TaggedFrameExplorer /> },
+  NativeVlanAnalyzer: { id: "NativeVlanAnalyzer", category: "VISUALIZER", description: "Native VLAN & PVID mismatch analyzer.", supportsSections: ["D2-S4"], render: () => <NativeVlanAnalyzer /> },
+  VlanTransportVisualizer: { id: "VlanTransportVisualizer", category: "VISUALIZER", description: "3-gate VLAN trunk transport visualizer.", supportsSections: ["D2-S4"], render: () => <VlanTransportVisualizer /> },
+  TrunkVerificationExplorer: { id: "TrunkVerificationExplorer", category: "VISUALIZER", description: "IOS trunk verification explorer.", supportsSections: ["D2-S4"], render: () => <TrunkVerificationExplorer /> },
+  AllowedVlanSimulator: { id: "AllowedVlanSimulator", category: "VISUALIZER", description: "Allowed VLAN list & overwrite simulator.", supportsSections: ["D2-S4"], render: () => <AllowedVlanSimulator /> },
+  EnterpriseTrunkDesigner: { id: "EnterpriseTrunkDesigner", category: "VISUALIZER", description: "Hardened enterprise trunk designer.", supportsSections: ["D2-S4"], render: () => <EnterpriseTrunkDesigner /> },
+  MultiSwitchTrafficExplorer: { id: "MultiSwitchTrafficExplorer", category: "VISUALIZER", description: "Multi-switch VLAN traffic explorer.", supportsSections: ["D2-S4"], render: () => <MultiSwitchTrafficExplorer /> },
+  TrunkTroubleshootingSimulator: { id: "TrunkTroubleshootingSimulator", category: "VISUALIZER", description: "NOC trunk troubleshooting simulator.", supportsSections: ["D2-S4"], render: () => <TrunkTroubleshootingSimulator /> },
   EthernetFrameVisualizer: {
     id: "EthernetFrameVisualizer",
     category: "VISUALIZER",

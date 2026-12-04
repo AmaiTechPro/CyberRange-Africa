@@ -288,7 +288,7 @@ async def seed_domain_2_section_3(db: AsyncSession) -> Dict[str, Any]:
                 AcademyKnowledgeCheck(
                     lesson_id=lesson.id,
                     objective_id=obj.id,
-                    question_type="MULTIPLE_SELECT" if is_multi else "SINGLE_CHOICE",
+                    question_type="MULTI_SELECT" if is_multi else "SINGLE_CHOICE",
                     prompt=f"[{code} · {q_type} #{q_num}] When architecting an enterprise campus for {title}, which design decision(s) satisfy Cisco Validated Design standards?",
                     options_json=options,
                     correct_answers_json=correct_ans,
