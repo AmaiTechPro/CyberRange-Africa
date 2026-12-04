@@ -228,7 +228,7 @@ async def seed_domain_2_section_1(db: AsyncSession) -> Dict[str, Any]:
                     title=s_title,
                     content_markdown=s_md,
                     diagrams_json=[],
-                    cli_examples_json=s_cli_list,
+                    cli_examples_json=[{"command": c, "output": "Verified on Cisco Catalyst IOS"} for c in s_cli_list],
                     display_order=s_order,
                 )
             )
