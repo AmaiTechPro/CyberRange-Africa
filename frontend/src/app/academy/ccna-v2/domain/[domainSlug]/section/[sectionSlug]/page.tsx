@@ -23,6 +23,7 @@ import { D1S9CompleteWorkbenchSuite } from "@/components/academy/D1S9ProtocolsWo
 import { D1S10CompleteWorkbenchSuite } from "@/components/academy/D1S10WirelessWorkbenches";
 import { D1S11CompleteWorkbenchSuite } from "@/components/academy/D1S11CloudVirtWorkbenches";
 import { D1S12CompleteWorkbenchSuite } from "@/components/academy/D1S12SecurityWorkbenches";
+import { D2S1CompleteWorkbenchSuite } from "@/components/academy/D2S1SwitchingWorkbenches";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -177,6 +178,7 @@ export default function IsolatedCcnaV2SectionPage() {
       {section.id === "D1-S10" && <D1S10CompleteWorkbenchSuite key="isolated-sim-d1-s10-suite" />}
       {section.id === "D1-S11" && <D1S11CompleteWorkbenchSuite key="isolated-sim-d1-s11-suite" />}
       {section.id === "D1-S12" && <D1S12CompleteWorkbenchSuite key="isolated-sim-d1-s12-suite" />}
+      {section.id === "D2-S1" && <D2S1CompleteWorkbenchSuite key="isolated-sim-d2-s1-suite" />}
 
       {section.simulators.length === 0 && (
         <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 text-xs text-slate-400">

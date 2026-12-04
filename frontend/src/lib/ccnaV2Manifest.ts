@@ -161,7 +161,7 @@ const RAW_SECTION_SPECS: SectionSeedTuple[] = [
   ["D1-S12", "Network Security Foundations", "D1", "Intermediate", ["D1-S5"], ["5.1"], "4-5 Hours", 200, "Security Foundations I", ["D1S12CompleteWorkbenchSuite"], "IMPLEMENTED"],
 
   // DOMAIN 2: NETWORK ACCESS (10 Sections)
-  ["D2-S1", "Switching Fundamentals", "D2", "Beginner", ["D1-S4"], ["1.13", "2.1"], "4-5 Hours", 200, "Campus Switch Operator", [], "MANIFEST_READY"],
+  ["D2-S1", "Switching Fundamentals Master Studio", "D2", "Intermediate", ["D1-S4", "D1-S7", "D1-S8"], ["2.1", "2.2", "2.3", "2.4"], "8-10 Hours", 350, "Switching Fundamentals I", ["D2S1CompleteWorkbenchSuite", "SwitchSimulator", "MacLearningSimulator", "CamTableExplorer", "FrameForwardingVisualizer", "BroadcastExplorer", "UnknownUnicastSimulator", "SwitchDecisionEngine", "Layer2PacketVisualizer", "EnterpriseSwitchingExplorer", "CamAgingSimulator"], "IMPLEMENTED"],
   ["D2-S2", "VLAN Fundamentals", "D2", "Intermediate", ["D2-S1"], ["2.1"], "4-5 Hours", 225, "VLAN Segmenter I", [], "MANIFEST_READY"],
   ["D2-S3", "VLAN Design", "D2", "Intermediate", ["D2-S2"], ["2.1"], "4-5 Hours", 225, "Enterprise VLAN Designer", [], "MANIFEST_READY"],
   ["D2-S4", "Trunking", "D2", "Intermediate", ["D2-S2"], ["2.2"], "4-5 Hours", 225, "802.1Q Trunk Specialist", [], "MANIFEST_READY"],
@@ -242,8 +242,8 @@ export const SECTION_REGISTRY: Record<string, SectionManifestEntry> = Object.fro
         xp_reward,
         badge_reward,
         simulators,
-        labs: id === "D1-S6" ? { guided: 9, troubleshooting: 6 } : id === "D1-S7" ? { guided: 9, troubleshooting: 7 } : id === "D1-S8" ? { guided: 9, troubleshooting: 7 } : id === "D1-S9" ? { guided: 10, troubleshooting: 9 } : id === "D1-S10" ? { guided: 9, troubleshooting: 7 } : id === "D1-S11" ? { guided: 10, troubleshooting: 7 } : id === "D1-S12" ? { guided: 10, troubleshooting: 8 } : { guided: 6, troubleshooting: 4 },
-        quizzes: id === "D1-S6" ? { knowledge_checks: 144, section_quiz: 60, pass_threshold: 80 } : id === "D1-S7" ? { knowledge_checks: 136, section_quiz: 50, pass_threshold: 80 } : id === "D1-S8" ? { knowledge_checks: 160, section_quiz: 60, pass_threshold: 80 } : id === "D1-S9" ? { knowledge_checks: 160, section_quiz: 75, pass_threshold: 80 } : id === "D1-S10" ? { knowledge_checks: 160, section_quiz: 60, pass_threshold: 80 } : id === "D1-S11" ? { knowledge_checks: 160, section_quiz: 70, pass_threshold: 80 } : id === "D1-S12" ? { knowledge_checks: 192, section_quiz: 80, pass_threshold: 80 } : { knowledge_checks: 40, section_quiz: 30, pass_threshold: 80 },
+        labs: id === "D1-S6" ? { guided: 9, troubleshooting: 6 } : id === "D1-S7" ? { guided: 9, troubleshooting: 7 } : id === "D1-S8" ? { guided: 9, troubleshooting: 7 } : id === "D1-S9" ? { guided: 10, troubleshooting: 9 } : id === "D1-S10" ? { guided: 9, troubleshooting: 7 } : id === "D1-S11" ? { guided: 10, troubleshooting: 7 } : id === "D1-S12" ? { guided: 10, troubleshooting: 8 } : id === "D2-S1" ? { guided: 9, troubleshooting: 7 } : { guided: 6, troubleshooting: 4 },
+        quizzes: id === "D1-S6" ? { knowledge_checks: 144, section_quiz: 60, pass_threshold: 80 } : id === "D1-S7" ? { knowledge_checks: 136, section_quiz: 50, pass_threshold: 80 } : id === "D1-S8" ? { knowledge_checks: 160, section_quiz: 60, pass_threshold: 80 } : id === "D1-S9" ? { knowledge_checks: 160, section_quiz: 75, pass_threshold: 80 } : id === "D1-S10" ? { knowledge_checks: 160, section_quiz: 60, pass_threshold: 80 } : id === "D1-S11" ? { knowledge_checks: 160, section_quiz: 70, pass_threshold: 80 } : id === "D1-S12" ? { knowledge_checks: 192, section_quiz: 80, pass_threshold: 80 } : id === "D2-S1" ? { knowledge_checks: 144, section_quiz: 60, pass_threshold: 80 } : { knowledge_checks: 40, section_quiz: 30, pass_threshold: 80 },
         capstones: `${id}-CAPSTONE`,
         status,
         implemented: status === "IMPLEMENTED",

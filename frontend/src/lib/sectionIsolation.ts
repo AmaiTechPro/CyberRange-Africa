@@ -1,4 +1,4 @@
-export type SectionId = "D1-S1" | "D1-S2" | "D1-S3" | "D1-S4" | "D1-S5";
+export type SectionId = "D1-S1" | "D1-S2" | "D1-S3" | "D1-S4" | "D1-S5" | "D2-S1";
 
 export type IsolatedResourceType =
   | "lessons"
@@ -61,6 +61,26 @@ export const SECTION_REGISTRY: Record<SectionId, SectionIdentityRecord> = {
     order: 5,
     allowedSimulatorIds: ["IPv4MasteryStudio"],
     achievementId: "ACH-D1-S5-IPV4-ARCHITECT-I",
+  },
+  "D2-S1": {
+    sectionId: "D2-S1",
+    domainCode: "DOMAIN_2",
+    title: "Switching Fundamentals Master Studio",
+    order: 13,
+    allowedSimulatorIds: [
+      "D2S1CompleteWorkbenchSuite",
+      "SwitchSimulator",
+      "MacLearningSimulator",
+      "CamTableExplorer",
+      "FrameForwardingVisualizer",
+      "BroadcastExplorer",
+      "UnknownUnicastSimulator",
+      "SwitchDecisionEngine",
+      "Layer2PacketVisualizer",
+      "EnterpriseSwitchingExplorer",
+      "CamAgingSimulator",
+    ],
+    achievementId: "ACH-D2-S1-SWITCHING-FUNDAMENTALS-I",
   },
 };
 

@@ -171,6 +171,8 @@ async def lifespan(app: FastAPI):
             await seed_domain_1_section_2(academy_db)
             await seed_domain_1_section_3(academy_db)
             await seed_domain_1_section_4(academy_db)
+            from app.academy.seeds.seed_d2_s1 import seed_domain_2_section_1
+            await seed_domain_2_section_1(academy_db)
     except Exception as exc:
         print(f"[Academy Startup Seed Warning] {exc}")
     reaper_task = asyncio.create_task(container_reaper_loop())

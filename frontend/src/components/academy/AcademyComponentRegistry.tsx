@@ -19,6 +19,19 @@ import {
   SwitchForwardingSimulator,
   DomainBoundaryExplorer,
 } from "./EthernetSwitchingSimulators";
+import {
+  D2S1CompleteWorkbenchSuite,
+  SwitchSimulator,
+  MacLearningSimulator,
+  CamTableExplorer,
+  FrameForwardingVisualizer,
+  BroadcastExplorer,
+  UnknownUnicastSimulator,
+  SwitchDecisionEngine,
+  Layer2PacketVisualizer,
+  EnterpriseSwitchingExplorer,
+  CamAgingSimulator,
+} from "./D2S1SwitchingWorkbenches";
 
 export interface AcademyRegistryEntry {
   id: string;
@@ -142,6 +155,17 @@ export const ACADEMY_COMPONENT_REGISTRY: Record<string, AcademyRegistryEntry> = 
     description: "Domain mastery breakdown by cognitive level and artifact category.",
     supportsSections: ["D1-S1", "D1-S2", "D1-S3", "D1-S4"],
   },
+  D2S1CompleteWorkbenchSuite: { id: "D2S1CompleteWorkbenchSuite", category: "VISUALIZER", description: "Complete 10-tool Switching Fundamentals Master Studio suite.", supportsSections: ["D2-S1"], render: () => <D2S1CompleteWorkbenchSuite /> },
+  SwitchSimulator: { id: "SwitchSimulator", category: "VISUALIZER", description: "Store-and-Forward vs Cut-Through switch pipeline simulator.", supportsSections: ["D2-S1"], render: () => <SwitchSimulator /> },
+  MacLearningSimulator: { id: "MacLearningSimulator", category: "VISUALIZER", description: "Live Source MAC learning & CAM table simulator.", supportsSections: ["D2-S1"], render: () => <MacLearningSimulator /> },
+  CamTableExplorer: { id: "CamTableExplorer", category: "VISUALIZER", description: "Cisco IOS CAM table explorer.", supportsSections: ["D2-S1"], render: () => <CamTableExplorer /> },
+  FrameForwardingVisualizer: { id: "FrameForwardingVisualizer", category: "VISUALIZER", description: "4-stage Layer 2 frame forwarding visualizer.", supportsSections: ["D2-S1"], render: () => <FrameForwardingVisualizer /> },
+  BroadcastExplorer: { id: "BroadcastExplorer", category: "VISUALIZER", description: "Collision & broadcast domain boundary explorer.", supportsSections: ["D2-S1"], render: () => <BroadcastExplorer /> },
+  UnknownUnicastSimulator: { id: "UnknownUnicastSimulator", category: "VISUALIZER", description: "Unknown unicast flooding vs return reply simulator.", supportsSections: ["D2-S1"], render: () => <UnknownUnicastSimulator /> },
+  SwitchDecisionEngine: { id: "SwitchDecisionEngine", category: "VISUALIZER", description: "Interactive 4-outcome switch forwarding decision engine.", supportsSections: ["D2-S1"], render: () => <SwitchDecisionEngine /> },
+  Layer2PacketVisualizer: { id: "Layer2PacketVisualizer", category: "VISUALIZER", description: "Multi-switch end-to-end frame journey visualizer.", supportsSections: ["D2-S1"], render: () => <Layer2PacketVisualizer /> },
+  EnterpriseSwitchingExplorer: { id: "EnterpriseSwitchingExplorer", category: "VISUALIZER", description: "Enterprise Three-Tier campus switching explorer.", supportsSections: ["D2-S1"], render: () => <EnterpriseSwitchingExplorer /> },
+  CamAgingSimulator: { id: "CamAgingSimulator", category: "VISUALIZER", description: "300-second dynamic CAM aging timer simulator.", supportsSections: ["D2-S1"], render: () => <CamAgingSimulator /> },
   EthernetFrameVisualizer: {
     id: "EthernetFrameVisualizer",
     category: "VISUALIZER",
