@@ -97,7 +97,7 @@ async def seed_domain_2_section_4(db: AsyncSession) -> dict:
     for slug, idx, title, obj_code, comp, summary in LESSONS_SPEC:
         db.add(AcademyLessonSection(
             lesson_id=lessons[slug].id,
-            section_type="CORE_CONCEPT",
+            section_type="CONCEPT",
             title=f"D2-S4.{idx}: {title} — Architecture & Workbench ({comp})",
             content_markdown=_md(idx, title, obj_code, comp, summary),
             diagrams_json=[{"component": comp, "section": "D2-S4"}],
