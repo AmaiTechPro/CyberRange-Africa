@@ -119,31 +119,33 @@ async def seed_domain_2_section_1(db: AsyncSession) -> Dict[str, Any]:
             exam_weight_pct=20.0,
             description="CCNA 200-301 Domain 2: Layer 2 Switching Fundamentals, MAC Learning, CAM Tables, VLANs, Trunks, Inter-VLAN Routing, STP, EtherChannel, and Wireless Architectures.",
             display_order=2,
+            is_published=True,
         )
         db.add(domain)
         await db.flush()
 
     objectives_spec = [
-        ("2.1", "Configure and verify VLANs (normal range) spanning multiple switches", "Access ports, default VLAN 1, campus access layer segmentation foundation."),
-        ("2.2", "Configure and verify interswitch connectivity and switch forwarding decisions", "Hardware ASIC lookups, store-and-forward vs cut-through, known unicast forwarding vs flooding."),
-        ("2.3", "Configure and verify Layer 2 discovery protocols and MAC address learning", "Source MAC learning, dynamic/static CAM table entries, 300-second aging timer, MAC flapping."),
-        ("2.4", "Configure and verify Layer 2 switching architecture and enterprise design", "Collision vs broadcast domains, full-duplex microsegmentation, switch boot sequence, three-tier campus model."),
+        ("2.1", "Configure and verify VLANs (normal range) spanning multiple switches", "APPLY", 1),
+        ("2.2", "Configure and verify interswitch connectivity and switch forwarding decisions", "ANALYZE", 2),
+        ("2.3", "Configure and verify Layer 2 discovery protocols and MAC address learning", "ANALYZE", 3),
+        ("2.4", "Configure and verify Layer 2 switching architecture and enterprise design", "UNDERSTAND", 4),
     ]
     obj_map: Dict[str, AcademyLearningObjective] = {}
-    for code, title, desc in objectives_spec:
+    for code, title, cog, order in objectives_spec:
         res_obj = await db.execute(
             select(AcademyLearningObjective).where(
                 AcademyLearningObjective.domain_id == domain.id,
-                AcademyLearningObjective.code == code,
+                AcademyLearningObjective.objective_code == code,
             )
         )
         obj = res_obj.scalar_one_or_none()
         if not obj:
             obj = AcademyLearningObjective(
                 domain_id=domain.id,
-                code=code,
+                objective_code=code,
                 title=title,
-                description=desc,
+                cognitive_level=cog,
+                display_order=order,
             )
             db.add(obj)
             await db.flush()
@@ -160,6 +162,8 @@ async def seed_domain_2_section_1(db: AsyncSession) -> Dict[str, Any]:
         "Troubleshooting",
     ]
 
+    first_lesson_id: uuid.UUID | None = None
+
     # 1. Seed 18 Lessons + 5 Sections each + 8 Knowledge Checks each (= 144 KCs)
     for idx, (code, slug, title, summary, obj_code) in enumerate(LESSONS_18, start=1):
         obj = obj_map[obj_code]
@@ -175,6 +179,8 @@ async def seed_domain_2_section_1(db: AsyncSession) -> Dict[str, Any]:
         )
         db.add(lesson)
         await db.flush()
+        if first_lesson_id is None:
+            first_lesson_id = lesson.id
 
         sections_data = [
             (
@@ -185,7 +191,7 @@ async def seed_domain_2_section_1(db: AsyncSession) -> Dict[str, Any]:
                 f"- **Ingress Phase:** Switch inspects the 6-byte **Source MAC** and ingress VLAN to update or refresh the CAM table (default aging: `300` seconds).\n"
                 f"- **Egress Lookup:** Switch queries the **Destination MAC + VLAN ID** in hardware ASIC CAM memory.\n"
                 f"- **Forwarding Action:** Known unicast frames exit **only** the mapped egress port; unknown unicast, broadcast (`FF:FF:FF:FF:FF:FF`), and unregistered multicast (`01:00:5E:xx:xx:xx`) frames flood out all other active forwarding ports in the same VLAN.",
-                "Switch# show mac address-table dynamic\nSwitch# show interfaces status\nSwitch# show interfaces GigabitEthernet0/1 counters errors",
+                ["Switch# show mac address-table dynamic", "Switch# show interfaces status", "Switch# show interfaces GigabitEthernet0/1 counters errors"],
             ),
             (
                 "EXAM_ALERT",
@@ -193,35 +199,36 @@ async def seed_domain_2_section_1(db: AsyncSession) -> Dict[str, Any]:
                 f"Cisco exam questions on **{title}** frequently test two critical rules:\n"
                 f"1. **Switches NEVER forward a frame back out the exact ingress port** on which it arrived (split-horizon / same-port filtering).\n"
                 f"2. **MAC learning is strictly driven by the Source MAC address**, whereas **forwarding/flooding is driven by the Destination MAC address**.",
-                "Switch# show mac address-table aging-time",
+                ["Switch# show mac address-table aging-time"],
             ),
             (
                 "TROUBLESHOOTING",
                 "NOC Troubleshooting & Verification Workflow",
                 f"When isolating Layer 2 issues related to **{title}**, inspect interface duplex/speed negotiation, FCS/CRC error counters, and dynamic CAM table bindings before assuming a routing failure.",
-                "Switch# show interfaces Gi0/1 | include duplex|CRC|input errors\nSwitch# clear mac address-table dynamic",
+                ["Switch# show interfaces Gi0/1 | include duplex|CRC|input errors", "Switch# clear mac address-table dynamic"],
             ),
             (
                 "REAL_WORLD",
                 "Enterprise Campus Production Context",
                 f"In modern enterprise access closets (Cisco Catalyst 9200/9300), **{title}** operates inside dedicated non-blocking ASIC pipelines at multi-gigabit line rates with PoE+ powering IP phones and Wi-Fi 6/6E APs.",
-                "Switch# show platform hardware fed switch active fwd-asic drops",
+                ["Switch# show platform hardware fed switch active fwd-asic drops"],
             ),
             (
                 "CAREER",
                 "Network Engineering Role Readiness",
                 f"Mastering **{title}** builds the foundational mental model required for VLAN segmentation (`D2-S2`), 802.1Q trunking (`D2-S4`), Spanning Tree Protocol (`D2-S7`), and Port Security (`D5-S7`).",
-                None,
+                [],
             ),
         ]
-        for s_order, (s_type, s_title, s_md, s_cli) in enumerate(sections_data, start=1):
+        for s_order, (s_type, s_title, s_md, s_cli_list) in enumerate(sections_data, start=1):
             db.add(
                 AcademyLessonSection(
                     lesson_id=lesson.id,
                     section_type=s_type,
                     title=s_title,
                     content_markdown=s_md,
-                    cli_example=s_cli,
+                    diagrams_json=[],
+                    cli_examples_json=s_cli_list,
                     display_order=s_order,
                 )
             )
@@ -266,8 +273,9 @@ async def seed_domain_2_section_1(db: AsyncSession) -> Dict[str, Any]:
                     question_type="MULTIPLE_CHOICE",
                     prompt=f"[{code} · {q_type} #{q_num}] In {title}, how does an enterprise Layer 2 switch process an incoming Ethernet frame?",
                     options_json=options,
-                    correct_answer_json=["A"],
+                    correct_answers_json=["A"],
                     difficulty="MEDIUM" if q_num <= 5 else "HARD",
+                    display_order=q_num,
                     boson_explanation=boson,
                 )
             )
@@ -302,72 +310,72 @@ async def seed_domain_2_section_1(db: AsyncSession) -> Dict[str, Any]:
         db.add(
             AcademyFlashcard(
                 domain_id=domain.id,
+                lesson_id=first_lesson_id,
                 objective_id=obj_map[f"2.{((i - 1) % 4) + 1}"].id,
-                category=f"D2-S1 · {cat}",
-                front_text=f"[D2-S1-FC{i:02d}] {q_text}{suffix}",
-                back_text=a_text,
-                cli_syntax="Switch# show mac address-table\nSwitch# show interfaces status",
+                front_prompt=f"[D2-S1-FC{i:02d}] {q_text}{suffix}",
+                back_answer=a_text,
+                cli_syntax_hint="Switch# show mac address-table\nSwitch# show interfaces status",
+                tags_json=["D2-S1", "ccna-v2", cat],
                 display_order=200 + i,
             )
         )
 
     # 3. Seed 9 Guided Labs + 7 Troubleshooting Labs (16 Labs total)
     guided_specs = [
-        ("D2-S1-LAB01", "d2-s1-lab01-explore-layer-2-switch", "Lab 1: Explore a Layer 2 Switch", "Inspect Cisco Catalyst hardware architecture, port status, duplex/speed negotiation, and default VLAN 1 membership."),
-        ("D2-S1-LAB02", "d2-s1-lab02-observe-mac-learning", "Lab 2: Observe MAC Learning", "Generate ICMP traffic between cold hosts and capture dynamic Source MAC bindings in real time."),
-        ("D2-S1-LAB03", "d2-s1-lab03-build-small-switched-network", "Lab 3: Build a Small Switched Network", "Interconnect access switches and end hosts, verifying full-duplex microsegmentation and zero collisions."),
-        ("D2-S1-LAB04", "d2-s1-lab04-analyze-cam-tables", "Lab 4: Analyze CAM Tables", "Examine dynamic vs static CAM entries, adjust aging timers, and trace multi-switch uplink MAC mappings."),
-        ("D2-S1-LAB05", "d2-s1-lab05-observe-broadcast-flooding", "Lab 5: Observe Broadcast Flooding", "Capture ARP broadcast frames (FF:FF:FF:FF:FF:FF) and verify replication across all active ports except ingress."),
-        ("D2-S1-LAB06", "d2-s1-lab06-unknown-unicast-investigation", "Lab 6: Unknown Unicast Investigation", "Clear the dynamic CAM table and trace unknown unicast flooding vs subsequent known unicast forwarding."),
-        ("D2-S1-LAB07", "d2-s1-lab07-forwarding-decision-analysis", "Lab 7: Forwarding Decision Analysis", "Predict and validate all 4 switch forwarding outcomes (Learn, Forward, Flood, Same-Port Filter) across a 3-switch topology."),
-        ("D2-S1-LAB08", "d2-s1-lab08-switch-boot-process", "Lab 8: Switch Boot Process", "Trace POST, bootloader environment variables (`BOOT`), Cisco IOS decompression, and startup-config execution."),
-        ("D2-S1-LAB09", "d2-s1-lab09-layer-2-network-design", "Lab 9: Layer 2 Network Design", "Architect a deterministic two-tier Access/Distribution campus topology with non-blocking uplinks and PoE edge budgets."),
+        ("D2-S1-LAB01", "Lab 1: Explore a Layer 2 Switch", "Inspect Cisco Catalyst hardware architecture, port status, duplex/speed negotiation, and default VLAN 1 membership."),
+        ("D2-S1-LAB02", "Lab 2: Observe MAC Learning", "Generate ICMP traffic between cold hosts and capture dynamic Source MAC bindings in real time."),
+        ("D2-S1-LAB03", "Lab 3: Build a Small Switched Network", "Interconnect access switches and end hosts, verifying full-duplex microsegmentation and zero collisions."),
+        ("D2-S1-LAB04", "Lab 4: Analyze CAM Tables", "Examine dynamic vs static CAM entries, adjust aging timers, and trace multi-switch uplink MAC mappings."),
+        ("D2-S1-LAB05", "Lab 5: Observe Broadcast Flooding", "Capture ARP broadcast frames (FF:FF:FF:FF:FF:FF) and verify replication across all active ports except ingress."),
+        ("D2-S1-LAB06", "Lab 6: Unknown Unicast Investigation", "Clear the dynamic CAM table and trace unknown unicast flooding vs subsequent known unicast forwarding."),
+        ("D2-S1-LAB07", "Lab 7: Forwarding Decision Analysis", "Predict and validate all 4 switch forwarding outcomes (Learn, Forward, Flood, Same-Port Filter) across a 3-switch topology."),
+        ("D2-S1-LAB08", "Lab 8: Switch Boot Process", "Trace POST, bootloader environment variables (`BOOT`), Cisco IOS decompression, and startup-config execution."),
+        ("D2-S1-LAB09", "Lab 9: Layer 2 Network Design", "Architect a deterministic two-tier Access/Distribution campus topology with non-blocking uplinks and PoE edge budgets."),
     ]
-    for idx, (code, slug, title, scenario) in enumerate(guided_specs, start=1):
+    for idx, (code, title, scenario) in enumerate(guided_specs, start=1):
         db.add(
             AcademyGuidedLab(
                 domain_id=domain.id,
+                lesson_id=first_lesson_id,
                 objective_id=obj_map[f"2.{((idx - 1) % 4) + 1}"].id,
-                slug=slug,
                 title=f"{code}: {title}",
-                difficulty="INTERMEDIATE",
-                estimated_minutes=35,
-                scenario_description=scenario,
-                topology_json={"section_id": "D2-S1", "switches": ["SW-ACCESS-01", "SW-DIST-01"], "hosts": ["PC-A", "PC-B", "SRV-01"]},
-                steps_json=[
-                    {"step": 1, "instruction": "Verify interface link state and full-duplex negotiation.", "command": "show interfaces status"},
+                topology_template_json={"section_id": "D2-S1", "scenario": scenario, "switches": ["SW-ACCESS-01", "SW-DIST-01"], "hosts": ["PC-A", "PC-B", "SRV-01"]},
+                step_by_step_tasks_json=[
+                    {"step": 1, "instruction": f"{scenario} — Verify interface link state and full-duplex negotiation.", "command": "show interfaces status"},
                     {"step": 2, "instruction": "Inspect initial CAM table bindings before host traffic.", "command": "show mac address-table dynamic"},
                     {"step": 3, "instruction": "Trigger Layer 2 traffic and verify Source MAC learning and egress port mapping.", "command": "show mac address-table count"},
                 ],
-                verification_commands_json=["show mac address-table dynamic", "show interfaces status", "show version | include uptime|System image"],
+                pfve_assertions_json=[
+                    {"type": "cli_output", "command": "show mac address-table dynamic", "expect_contains": "DYNAMIC"},
+                    {"type": "cli_output", "command": "show interfaces status", "expect_contains": "connected"},
+                ],
+                estimated_minutes=35,
+                xp_reward=40,
                 display_order=200 + idx,
             )
         )
 
     ts_specs = [
-        ("D2-S1-LAB10", "d2-s1-lab10-missing-mac-entry", "Lab 10: Missing MAC Address Entry", "A critical server is unreachable after NIC replacement; diagnose stale CAM bindings and port link state.", "Stale dynamic CAM entry pointing to old uplink port", "Verify physical link, clear dynamic MAC cache, and trigger Gratuitous ARP."),
-        ("D2-S1-LAB11", "d2-s1-lab11-communication-failure", "Lab 11: Communication Failure Investigation", "Workstations on SW-ACCESS-02 experience 40% packet loss and sluggish file transfers.", "Duplex mismatch (Full-Duplex hard-coded on switch vs Half-Duplex on host)", "Configure duplex auto / speed auto on both ends and clear interface counters."),
-        ("D2-S1-LAB12", "d2-s1-lab12-flooding-analysis", "Lab 12: Flooding Analysis", "Excessive unicast traffic is saturating every access port in VLAN 1.", "Asymmetric routing causing CAM aging timeout (300s) before return traffic", "Align CAM aging timer or eliminate asymmetric Layer 2 path."),
-        ("D2-S1-LAB13", "d2-s1-lab13-incorrect-host-connectivity", "Lab 13: Incorrect Host Connectivity", "Two PCs connected via a legacy unmanaged mini-hub cause same-port frame drops.", "Switch filters frames whose Destination MAC resolves to the same ingress port", "Connect hosts directly to dedicated switch access ports for full-duplex microsegmentation."),
-        ("D2-S1-LAB14", "d2-s1-lab14-cam-table-problem", "Lab 14: CAM Table Problem", "Switch logs %SW_MATM-4-MACFLAP_NOTIF and intermittent workstation drops.", "Unmanaged loop between Gi0/11 and Gi0/12 causing Source MAC oscillation", "Locate flapping MAC ports via show mac address-table and isolate the redundant patch cable."),
-        ("D2-S1-LAB15", "d2-s1-lab15-enterprise-switching-incident", "Lab 15: Enterprise Switching Incident", "High FCS/CRC and runt frame counters appear on an uplink trunk between Access and Distribution.", "Failing SFP transceiver / damaged Cat6 patch cable injecting corrupt frames", "Identify CRC increment via show interfaces counters errors and replace physical media."),
-        ("D2-S1-LAB16", "d2-s1-lab16-l2-packet-flow-investigation", "Lab 16: Layer 2 Packet Flow Investigation", "Trace an end-to-end ARP + ICMP exchange across 3 switches to pinpoint a blackholed MAC entry.", "Erroneous static MAC address entry pointing to wrong egress interface", "Remove invalid static MAC binding with no mac address-table static and verify dynamic learning."),
+        ("D2-S1-LAB10", "Lab 10: Missing MAC Address Entry", "A critical server is unreachable after NIC replacement; diagnose stale CAM bindings and port link state.", ["STALE_CAM_ENTRY", "PORT_LINK_STATE"]),
+        ("D2-S1-LAB11", "Lab 11: Communication Failure Investigation", "Workstations on SW-ACCESS-02 experience 40% packet loss and sluggish file transfers due to duplex mismatch.", ["DUPLEX_MISMATCH", "LATE_COLLISIONS"]),
+        ("D2-S1-LAB12", "Lab 12: Flooding Analysis", "Excessive unicast traffic is saturating every access port in VLAN 1 because of asymmetric CAM aging timeout (300s).", ["ASYMMETRIC_CAM_AGING", "UNICAST_FLOOD"]),
+        ("D2-S1-LAB13", "Lab 13: Incorrect Host Connectivity", "Two PCs connected via a legacy unmanaged mini-hub cause same-port frame drops.", ["SAME_PORT_FILTER", "HUB_UPLINK"]),
+        ("D2-S1-LAB14", "Lab 14: CAM Table Problem", "Switch logs %SW_MATM-4-MACFLAP_NOTIF and intermittent workstation drops from an unmanaged loop.", ["MAC_FLAPPING", "L2_LOOP"]),
+        ("D2-S1-LAB15", "Lab 15: Enterprise Switching Incident", "High FCS/CRC and runt frame counters appear on an uplink trunk between Access and Distribution.", ["FCS_CRC_ERRORS", "FAILING_SFP"]),
+        ("D2-S1-LAB16", "Lab 16: Layer 2 Packet Flow Investigation", "Trace an end-to-end ARP + ICMP exchange across 3 switches to pinpoint an erroneous static MAC entry.", ["INVALID_STATIC_MAC", "BLACKHOLE_PORT"]),
     ]
-    for idx, (code, slug, title, symptom, root_cause, resolution) in enumerate(ts_specs, start=10):
+    for idx, (code, title, ticket_desc, fault_codes) in enumerate(ts_specs, start=10):
         db.add(
             AcademyTroubleshootingLab(
                 domain_id=domain.id,
+                lesson_id=first_lesson_id,
                 objective_id=obj_map["2.3"].id,
-                slug=slug,
                 title=f"{code}: {title}",
+                ticket_description=f"[{code}] {ticket_desc}",
+                topology_template_json={"section_id": "D2-S1", "fault_domain": "Layer 2 Switching"},
+                fault_codes_json=fault_codes,
                 difficulty="INTERMEDIATE" if idx < 14 else "HARD",
-                estimated_minutes=40,
-                ticket_prompt=f"[{code}] {symptom}",
-                broken_config_json={"section_id": "D2-S1", "fault_domain": "Layer 2 Switching"},
-                symptoms_json=[symptom],
-                root_cause=root_cause,
-                resolution_steps_json=[resolution, "Confirm zero new FCS/CRC errors and stable CAM table bindings."],
-                verification_commands_json=["show mac address-table", "show interfaces counters errors", "show logging | include MACFLAP|DUPLEX"],
+                xp_reward=50,
                 display_order=200 + idx,
             )
         )
@@ -402,7 +410,6 @@ async def seed_domain_2_section_1(db: AsyncSession) -> Dict[str, Any]:
             AcademyInterviewQuestion(
                 domain_id=domain.id,
                 objective_id=obj_map[f"2.{((i - 1) % 4) + 1}"].id,
-                role_level="CCNA_NOC_L1_L2",
                 question=f"[D2-S1-IQ{i:02d}] {q}{tag}",
                 ideal_answer=ans,
                 key_talking_points_json=[
@@ -410,33 +417,43 @@ async def seed_domain_2_section_1(db: AsyncSession) -> Dict[str, Any]:
                     "Cite default 300-second CAM aging timer and same-port filtering",
                     "Reference Cisco IOS verification commands (show mac address-table, show interfaces)",
                 ],
-                follow_up_probe=f"Enterprise Context: {ent} | Interviewer Evaluation: {eval_note}",
+                follow_up_probes_json=[f"Enterprise Context: {ent}", f"Interviewer Evaluation: {eval_note}"],
+                seniority_level="JUNIOR",
                 display_order=200 + i,
             )
         )
 
     # 5. Seed 6 Cheat Sheets
     cheat_sheets = [
-        ("D2-S1-CS01: Switching Quick Reference", "Layer 2 OSI Architecture, Hub vs Switch, Duplex & Domain Boundaries",
-         "| Feature | Layer 1 Hub | Layer 2 Switch | Layer 3 Router |\n|---|---|---|---|\n| OSI Layer | Layer 1 (Physical) | Layer 2 (Data Link) | Layer 3 (Network) |\n| Addressing | None (Bits/Signals) | 48-bit MAC Address | 32-bit IPv4 / 128-bit IPv6 |\n| Collision Domains | 1 per Hub | 1 per Switch Port | 1 per Router Interface |\n| Broadcast Domains | 1 per Hub | 1 per VLAN | 1 per Router Interface |\n| Forwarding Engine | Electrical Repeater | Hardware ASIC + CAM | Routing Table (RIB/FIB) |"),
-        ("D2-S1-CS02: MAC Learning Cheat Sheet", "Ingress Source MAC Learning & Dynamic CAM Table Lifecycle",
-         "- **Learning Trigger:** Every valid incoming frame's **Source MAC + Ingress VLAN** is recorded against the ingress port.\n- **Aging Timer:** `300` seconds default (`mac address-table aging-time <seconds>`).\n- **Port Move:** If a learned MAC appears on a new port in the same VLAN, the CAM entry immediately updates to the new port (or logs `%SW_MATM-4-MACFLAP_NOTIF` if oscillating)."),
-        ("D2-S1-CS03: CAM Table Guide", "Cisco IOS CAM Inspection & Management Commands",
-         "- `show mac address-table` — Display all static and dynamic MAC entries\n- `show mac address-table dynamic` — Show only dynamically learned entries\n- `show mac address-table address <aaaa.bbbb.cccc>` — Locate exact port for a target MAC\n- `show mac address-table count` — Check CAM capacity and available hardware entries\n- `clear mac address-table dynamic` — Flush dynamic MAC bindings"),
-        ("D2-S1-CS04: Frame Forwarding Guide", "4-Outcome Switch Forwarding Decision Matrix",
-         "1. **Known Unicast (Different Port):** Forward **only** out the single mapped egress port.\n2. **Known Unicast (Same Ingress Port):** **Filter (Drop)** — host resides on the same local segment.\n3. **Unknown Unicast:** **Flood** out all other active forwarding ports in the same VLAN.\n4. **Broadcast (`FF:FF:FF:FF:FF:FF`) / Unregistered Multicast (`01:00:5E`):** **Flood** out all other active forwarding ports in the same VLAN."),
-        ("D2-S1-CS05: Broadcast & Multicast Behavior Guide", "Broadcast Storms, ARP/DHCP Propagation, and IGMP Snooping",
-         "- **Broadcast (`FF:FF:FF:FF:FF:FF`):** Replicated across every active port in the VLAN; bounded only by VLANs or Layer 3 routers.\n- **Multicast (`01:00:5E:00:00:00` – `01:00:5E:7F:FF:FF`):** Flooded like broadcasts by default unless **IGMP Snooping** constrains delivery strictly to subscribed receiver ports."),
-        ("D2-S1-CS06: Switch Troubleshooting Guide", "Layer 2 Fault Isolation & IOS Diagnostic Matrix",
-         "- **Duplex Mismatch:** `show interfaces` -> Look for `late collisions` (half-duplex side) and `CRC` / `FCS` errors (full-duplex side).\n- **MAC Flapping:** `show logging | include MACFLAP` -> Indicates Layer 2 loop or misconfigured NIC bonding.\n- **Runt / Giant Frames:** Runt `< 64 bytes` (collision fragment); Giant `> 1518 bytes` (MTU mismatch)."),
+        ("D2-S1-CS01: Switching Quick Reference", "D2-S1 Switching Architecture",
+         "| Feature | Layer 1 Hub | Layer 2 Switch | Layer 3 Router |\n|---|---|---|---|\n| OSI Layer | Layer 1 (Physical) | Layer 2 (Data Link) | Layer 3 (Network) |\n| Addressing | None (Bits/Signals) | 48-bit MAC Address | 32-bit IPv4 / 128-bit IPv6 |\n| Collision Domains | 1 per Hub | 1 per Switch Port | 1 per Router Interface |\n| Broadcast Domains | 1 per Hub | 1 per VLAN | 1 per Router Interface |\n| Forwarding Engine | Electrical Repeater | Hardware ASIC + CAM | Routing Table (RIB/FIB) |",
+         ["show interfaces status", "show version"]),
+        ("D2-S1-CS02: MAC Learning Cheat Sheet", "D2-S1 MAC Learning",
+         "- **Learning Trigger:** Every valid incoming frame's **Source MAC + Ingress VLAN** is recorded against the ingress port.\n- **Aging Timer:** `300` seconds default (`mac address-table aging-time <seconds>`).\n- **Port Move:** If a learned MAC appears on a new port in the same VLAN, the CAM entry immediately updates to the new port (or logs `%SW_MATM-4-MACFLAP_NOTIF` if oscillating).",
+         ["show mac address-table aging-time", "mac address-table aging-time 300"]),
+        ("D2-S1-CS03: CAM Table Guide", "D2-S1 CAM Tables",
+         "- `show mac address-table` — Display all static and dynamic MAC entries\n- `show mac address-table dynamic` — Show only dynamically learned entries\n- `show mac address-table address <aaaa.bbbb.cccc>` — Locate exact port for a target MAC\n- `show mac address-table count` — Check CAM capacity and available hardware entries\n- `clear mac address-table dynamic` — Flush dynamic MAC bindings",
+         ["show mac address-table dynamic", "show mac address-table count", "clear mac address-table dynamic"]),
+        ("D2-S1-CS04: Frame Forwarding Guide", "D2-S1 Forwarding Decisions",
+         "1. **Known Unicast (Different Port):** Forward **only** out the single mapped egress port.\n2. **Known Unicast (Same Ingress Port):** **Filter (Drop)** — host resides on the same local segment.\n3. **Unknown Unicast:** **Flood** out all other active forwarding ports in the same VLAN.\n4. **Broadcast (`FF:FF:FF:FF:FF:FF`) / Unregistered Multicast (`01:00:5E`):** **Flood** out all other active forwarding ports in the same VLAN.",
+         ["show mac address-table"]),
+        ("D2-S1-CS05: Broadcast & Multicast Behavior Guide", "D2-S1 Broadcast & Multicast",
+         "- **Broadcast (`FF:FF:FF:FF:FF:FF`):** Replicated across every active port in the VLAN; bounded only by VLANs or Layer 3 routers.\n- **Multicast (`01:00:5E:00:00:00` – `01:00:5E:7F:FF:FF`):** Flooded like broadcasts by default unless **IGMP Snooping** constrains delivery strictly to subscribed receiver ports.",
+         ["show ip igmp snooping"]),
+        ("D2-S1-CS06: Switch Troubleshooting Guide", "D2-S1 Troubleshooting",
+         "- **Duplex Mismatch:** `show interfaces` -> Look for `late collisions` (half-duplex side) and `CRC` / `FCS` errors (full-duplex side).\n- **MAC Flapping:** `show logging | include MACFLAP` -> Indicates Layer 2 loop or misconfigured NIC bonding.\n- **Runt / Giant Frames:** Runt `< 64 bytes` (collision fragment); Giant `> 1518 bytes` (MTU mismatch).",
+         ["show interfaces counters errors", "show logging | include MACFLAP"]),
     ]
-    for idx, (cs_title, cs_sub, cs_md) in enumerate(cheat_sheets, start=1):
+    for idx, (cs_title, cs_cat, cs_md, cs_cmds) in enumerate(cheat_sheets, start=1):
         db.add(
             AcademyCheatSheet(
                 domain_id=domain.id,
+                objective_id=obj_map[f"2.{((idx - 1) % 4) + 1}"].id,
                 title=cs_title,
-                subtitle=cs_sub,
+                category=cs_cat,
                 content_markdown=cs_md,
+                reference_tables_json=[],
+                ios_commands_json=cs_cmds,
                 display_order=200 + idx,
             )
         )
@@ -483,8 +500,8 @@ async def seed_domain_2_section_1(db: AsyncSession) -> Dict[str, Any]:
                     {"id": "C", "text": "Drops the frame immediately until an ARP reply populates the Destination MAC entry"},
                     {"id": "D", "text": "Transmits out all 23 inactive and active ports across all VLANs"},
                 ],
-                correct_answer_json=["A"],
-                difficulty=diff,
+                correct_answers_json=["A"],
+                points=1,
                 display_order=i,
                 boson_explanation=boson_q,
             )
