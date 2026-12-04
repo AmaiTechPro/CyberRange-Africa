@@ -32,6 +32,32 @@ import {
   EnterpriseSwitchingExplorer,
   CamAgingSimulator,
 } from "./D2S1SwitchingWorkbenches";
+import {
+  D2S2CompleteWorkbenchSuite,
+  VlanExplorer,
+
+  BroadcastDomainVisualizer,
+  VlanSegmentationSimulator,
+  AccessPortSimulator,
+  EnterpriseVlanPlanner,
+  VlanMembershipExplorer,
+  TrafficSegmentationVisualizer,
+  NetworkSegmentationDesigner,
+  VlanSecurityAnalyzer,
+  VlanTroubleshootingSimulator,
+} from "./D2S2VlanWorkbenches";
+import {
+  EnterpriseVlanDesigner,
+  DepartmentSegmentationSimulator,
+  CampusNetworkPlanner,
+  VlanBlueprintBuilder,
+  GuestNetworkPlanner,
+  VoiceVlanArchitect,
+  ManagementVlanPlanner,
+  IoTSegmentationExplorer,
+  VlanSecurityDesigner,
+  ScalabilityAnalyzer,
+} from "./D2S3VlanDesignWorkbenches";
 
 export interface AcademyRegistryEntry {
   id: string;
@@ -166,6 +192,27 @@ export const ACADEMY_COMPONENT_REGISTRY: Record<string, AcademyRegistryEntry> = 
   Layer2PacketVisualizer: { id: "Layer2PacketVisualizer", category: "VISUALIZER", description: "Multi-switch end-to-end frame journey visualizer.", supportsSections: ["D2-S1"], render: () => <Layer2PacketVisualizer /> },
   EnterpriseSwitchingExplorer: { id: "EnterpriseSwitchingExplorer", category: "VISUALIZER", description: "Enterprise Three-Tier campus switching explorer.", supportsSections: ["D2-S1"], render: () => <EnterpriseSwitchingExplorer /> },
   CamAgingSimulator: { id: "CamAgingSimulator", category: "VISUALIZER", description: "300-second dynamic CAM aging timer simulator.", supportsSections: ["D2-S1"], render: () => <CamAgingSimulator /> },
+  D2S2CompleteWorkbenchSuite: { id: "D2S2CompleteWorkbenchSuite", category: "VISUALIZER", description: "Complete 10-tool VLAN Fundamentals Master Studio suite.", supportsSections: ["D2-S2"], render: () => <D2S2CompleteWorkbenchSuite /> },
+  VlanExplorer: { id: "VlanExplorer", category: "VISUALIZER", description: "12-bit IEEE 802.1Q VLAN ID explorer.", supportsSections: ["D2-S2"], render: () => <VlanExplorer /> },
+  BroadcastDomainVisualizer: { id: "BroadcastDomainVisualizer", category: "VISUALIZER", description: "Single vs Multi-VLAN broadcast domain visualizer.", supportsSections: ["D2-S2"], render: () => <BroadcastDomainVisualizer /> },
+  VlanSegmentationSimulator: { id: "VlanSegmentationSimulator", category: "VISUALIZER", description: "Layer 2 VLAN isolation simulator.", supportsSections: ["D2-S2"], render: () => <VlanSegmentationSimulator /> },
+  AccessPortSimulator: { id: "AccessPortSimulator", category: "VISUALIZER", description: "Access port & Voice VLAN simulator.", supportsSections: ["D2-S2"], render: () => <AccessPortSimulator /> },
+  EnterpriseVlanPlanner: { id: "EnterpriseVlanPlanner", category: "VISUALIZER", description: "Enterprise 6-department VLAN matrix planner.", supportsSections: ["D2-S2"], render: () => <EnterpriseVlanPlanner /> },
+  VlanMembershipExplorer: { id: "VlanMembershipExplorer", category: "VISUALIZER", description: "Cisco IOS switchport membership explorer.", supportsSections: ["D2-S2"], render: () => <VlanMembershipExplorer /> },
+  TrafficSegmentationVisualizer: { id: "TrafficSegmentationVisualizer", category: "VISUALIZER", description: "End-to-end VLAN traffic flow stepper.", supportsSections: ["D2-S2"], render: () => <TrafficSegmentationVisualizer /> },
+  NetworkSegmentationDesigner: { id: "NetworkSegmentationDesigner", category: "VISUALIZER", description: "VLAN subnet & broadcast sizing designer.", supportsSections: ["D2-S2"], render: () => <NetworkSegmentationDesigner /> },
+  VlanSecurityAnalyzer: { id: "VlanSecurityAnalyzer", category: "VISUALIZER", description: "VLAN hopping & port hardening analyzer.", supportsSections: ["D2-S2"], render: () => <VlanSecurityAnalyzer /> },
+  VlanTroubleshootingSimulator: { id: "VlanTroubleshootingSimulator", category: "VISUALIZER", description: "NOC VLAN fault triage simulator.", supportsSections: ["D2-S2"], render: () => <VlanTroubleshootingSimulator /> },
+  EnterpriseVlanDesigner: { id: "EnterpriseVlanDesigner", category: "VISUALIZER", description: "Enterprise multi-tier VLAN architecture & IOS blueprint designer.", supportsSections: ["D2-S3"], render: () => <EnterpriseVlanDesigner /> },
+  DepartmentSegmentationSimulator: { id: "DepartmentSegmentationSimulator", category: "VISUALIZER", description: "Departmental VLAN isolation & ACL policy simulator.", supportsSections: ["D2-S3"], render: () => <DepartmentSegmentationSimulator /> },
+  CampusNetworkPlanner: { id: "CampusNetworkPlanner", category: "VISUALIZER", description: "Multi-floor Local VLAN campus & Distribution SVI planner.", supportsSections: ["D2-S3"], render: () => <CampusNetworkPlanner /> },
+  VlanBlueprintBuilder: { id: "VlanBlueprintBuilder", category: "VISUALIZER", description: "Octet-matched 10-block enterprise VLAN numbering builder.", supportsSections: ["D2-S3"], render: () => <VlanBlueprintBuilder /> },
+  GuestNetworkPlanner: { id: "GuestNetworkPlanner", category: "VISUALIZER", description: "Zero-trust Guest Wi-Fi DMZ & RFC1918 isolation planner.", supportsSections: ["D2-S3"], render: () => <GuestNetworkPlanner /> },
+  VoiceVlanArchitect: { id: "VoiceVlanArchitect", category: "VISUALIZER", description: "Single-drop Data + Voice VLAN (CoS 5 / CDP) architect.", supportsSections: ["D2-S3"], render: () => <VoiceVlanArchitect /> },
+  ManagementVlanPlanner: { id: "ManagementVlanPlanner", category: "VISUALIZER", description: "Hardened VLAN 99 SVI & NOC SSH bastion planner.", supportsSections: ["D2-S3"], render: () => <ManagementVlanPlanner /> },
+  IoTSegmentationExplorer: { id: "IoTSegmentationExplorer", category: "VISUALIZER", description: "Zero-trust IoT & building facilities VLAN segmentation explorer.", supportsSections: ["D2-S3"], render: () => <IoTSegmentationExplorer /> },
+  VlanSecurityDesigner: { id: "VlanSecurityDesigner", category: "VISUALIZER", description: "Native VLAN 998, Blackhole 999 & DTP hardening designer.", supportsSections: ["D2-S3"], render: () => <VlanSecurityDesigner /> },
+  ScalabilityAnalyzer: { id: "ScalabilityAnalyzer", category: "VISUALIZER", description: "3-year host growth & <=250 broadcast domain capacity analyzer.", supportsSections: ["D2-S3"], render: () => <ScalabilityAnalyzer /> },
   EthernetFrameVisualizer: {
     id: "EthernetFrameVisualizer",
     category: "VISUALIZER",
