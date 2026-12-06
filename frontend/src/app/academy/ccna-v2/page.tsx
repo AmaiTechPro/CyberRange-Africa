@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import React from "react";
 import Link from "next/link";
 import {
   buildSectionHref,
@@ -14,26 +13,6 @@ import { ArrowLeft, ArrowRight, CheckCircle2, Clock, Layers } from "lucide-react
 
 export default function CcnaV2HubPage() {
   const domains = Object.values(DOMAIN_REGISTRY);
-  const [instructors, setInstructors] = useState<any[]>([]);
-  const [selectedInstructorId, setSelectedInstructorId] = useState<string>("");
-  const [instructorSavedMsg, setInstructorSavedMsg] = useState("");
-  useEffect(() => {
-    api.get("/academy/courses/ccna-v2/instructors").then((res) => {
-      setInstructors(res.data?.instructors || []);
-      setSelectedInstructorId(res.data?.selected_instructor_id || "");
-    }).catch(() => {});
-  }, []);
-  const handleSelectInstructor = async (newId: string) => {
-    setSelectedInstructorId(newId);
-    if (!newId) return;
-    try {
-      const res = await api.post("/academy/courses/ccna-v2/enroll", { instructor_id: newId });
-      setInstructorSavedMsg(`Assigned Lead Instructor: ${res.data.instructor_name}`);
-    } catch {}
-  };
-  const activeInstructor = instructors.find((i) => i.id === selectedInstructorId) || instructors[0] || {
-    full_name: "Brian David Amai", bio: "Lead Network Architect & Academic Director"
-  };
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
@@ -60,16 +39,6 @@ export default function CcnaV2HubPage() {
           Select a domain or jump directly into an isolated section. Each section owns its own lessons, labs,
           flashcards, troubleshooting scenarios, quizzes, capstones, simulators, and achievement badge.
         </p>
-          <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-400">Course Lead Instructor (Certificate Sign-Off)</div>
-              <div className="text-sm font-bold text-white">{activeInstructor.full_name} <span className="text-xs font-normal text-slate-400">· {activeInstructor.bio}</span></div>
-              {instructorSavedMsg && <div className="text-xs text-emerald-300 mt-0.5">{instructorSavedMsg}</div>}
-            </div>
-            <select value={selectedInstructorId} onChange={(e) => handleSelectInstructor(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100">
-              {instructors.map((inst) => (<option key={inst.id} value={inst.id}>{inst.full_name} {inst.is_default ? "(Default Lead)" : ""}</option>))}
-            </select>
-          </div>
       </section>
 
       <div className="space-y-6">
