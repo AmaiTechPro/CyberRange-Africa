@@ -136,6 +136,9 @@ async def seed_domain_2_section_4(db: AsyncSession) -> dict:
         cnt = 9 if idx == 1 else 8
         for q_i in range(cnt):
             qt, stem, opts, ans, b_obj = kc_bank[(q_i + idx) % len(kc_bank)]
+            keys = ["A", "B", "C", "D", "E", "F"]
+            dict_opts = [{"key": keys[i], "text": txt} for i, txt in enumerate(opts)]
+            key_ans = [keys[opts.index(a)] for a in ans if a in opts]
             obj = obj_map.get(b_obj, fallback_obj)
             db.add(AcademyKnowledgeCheck(
                 lesson_id=lessons[slug].id,
@@ -143,8 +146,8 @@ async def seed_domain_2_section_4(db: AsyncSession) -> dict:
                 boson_explanation_id=boson.id,
                 question_type=qt,
                 prompt=f"[D2-S4-L{l_num:02d}-Q{q_i+1}] ({l_title}) {stem}",
-                options_json=opts,
-                correct_answers_json=ans,
+                options_json=dict_opts,
+                correct_answers_json=key_ans,
                 difficulty="INTERMEDIATE" if q_i < 5 else "HARD",
                 display_order=q_i + 1,
             ))
@@ -266,12 +269,12 @@ async def seed_domain_2_section_4(db: AsyncSession) -> dict:
             prompt=f"[D2-S4-EXAM-{i:02d} · {d}] Which IEEE 802.1Q mechanism ensures VLAN isolation and loop-free trunking across switches (Item #{i})?",
             exhibits_json=[],
             options_json=[
-                "4-byte 0x8100 tag + matching Native VLAN 998 + static trunk with nonegotiate",
-                "ISL + dynamic auto + native VLAN 1",
-                "802.1X + access port mode",
-                "Unencrypted VTP + allowed vlan overwrite",
+                {"key": "A", "text": "4-byte 0x8100 tag + matching Native VLAN 998 + static trunk with nonegotiate"},
+                {"key": "B", "text": "ISL + dynamic auto + native VLAN 1"},
+                {"key": "C", "text": "802.1X + access port mode"},
+                {"key": "D", "text": "Unencrypted VTP + allowed vlan overwrite"},
             ],
-            correct_answers_json=["4-byte 0x8100 tag + matching Native VLAN 998 + static trunk with nonegotiate"],
+            correct_answers_json=["A"],
             points=1,
             display_order=i,
         ))
