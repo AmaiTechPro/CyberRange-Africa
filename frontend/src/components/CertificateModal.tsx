@@ -179,40 +179,32 @@ export function CertificateModal({
                   ? "for successfully completing all curriculum modules and practical assessments in"
                   : "for successfully completing and passing the live practical hands-on lab assessment"}
               </p>
-              <h3 className="text-lg sm:text-xl font-bold text-white mb-4">{cert.credential_title}</h3>
+              <h3 className="text-lg sm:text-xl font-bold text-white mb-9">{cert.credential_title}</h3>
 
-              <div className="inline-flex items-center gap-2.5 px-3.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 font-mono text-[11px] font-semibold mb-8">
-                <span>TRACK: {cert.category.toUpperCase()}</span>
-                <span>•</span>
-                <span>
-                  SCORE: {cert.score}/{cert.max_points} PTS
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 items-end pt-5 border-t border-slate-800/80 text-left">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 items-end pt-6 border-t border-slate-800/80 text-left">
+                <div className="flex flex-col items-start">
                   <InstructorSignature
                     name={cert.instructor_name || "Prof. Brian David Amai"}
-                    className="h-11 w-44 mb-1 text-slate-100"
+                    className="h-12 w-44 mb-1.5 text-slate-100"
                   />
-                  <div className="text-xs sm:text-sm font-bold text-white">
+                  <div className="text-xs sm:text-sm font-bold text-white leading-tight">
                     {cert.instructor_name || "Prof. Brian David Amai"}
                   </div>
-                  <div className="text-[11px] text-emerald-400 font-medium">
-                    {cert.instructor_role || "Lead Instructor"}
+                  <div className="text-[11px] text-emerald-400 font-medium mt-0.5">
+                    {(cert.instructor_role || "Instructor").replace(/^Lead Instructor$/i, "Instructor")}
                   </div>
                   <div className="mt-1.5 font-mono text-[10px] text-slate-400">
                     ID: <span className="text-emerald-400">{cert.certificate_number}</span>
                   </div>
                 </div>
 
-                <div className="flex flex-col items-center justify-center">
+                <div className="flex flex-col items-center justify-end">
                   {isUnlocked && qrSrc ? (
                     <div className="flex flex-col items-center">
-                      <div className="p-1.5 rounded-lg bg-white border border-amber-400/80 shadow">
+                      <div className="p-1.5 rounded-lg bg-white border border-emerald-400/70 shadow">
                         <img src={qrSrc} alt="Verification QR Code" className="w-16 h-16 block" />
                       </div>
-                      <span className="mt-1 font-mono text-[9px] text-slate-400 tracking-wider">SCAN TO VERIFY</span>
+                      <span className="mt-1.5 font-mono text-[9px] text-slate-400 tracking-wider">SCAN TO VERIFY</span>
                     </div>
                   ) : (
                     <div className="w-18 h-18 p-3 rounded-full border-2 border-slate-600 bg-slate-800/60 flex flex-col items-center justify-center">
@@ -226,12 +218,12 @@ export function CertificateModal({
                   )}
                 </div>
 
-                <div className="sm:text-right">
-                  <DirectorSignature className="h-11 w-44 sm:ml-auto mb-1 text-slate-100" />
-                  <div className="text-xs sm:text-sm text-white font-bold">
-                    {cert.issuer_name || "Office of the Academic Director"}
+                <div className="flex flex-col sm:items-end sm:text-right">
+                  <DirectorSignature className="h-12 w-44 mb-1.5 text-slate-100" />
+                  <div className="text-xs sm:text-sm font-bold text-white leading-tight">
+                    {(cert.issuer_name || "Academic Director").replace(/^Office of the Academic Director$/i, "Academic Director")}
                   </div>
-                  <div className="text-[11px] text-emerald-400 font-medium">
+                  <div className="text-[11px] text-emerald-400 font-medium mt-0.5">
                     {cert.academy_name || "CyberRange Learning Center"}
                   </div>
                   <div className="mt-1.5 font-mono text-[10px] text-slate-400">{formattedDate}</div>
@@ -286,7 +278,7 @@ export function CertificateModal({
                     <div className="text-xs font-bold text-white">
                       {cert.instructor_name || "Prof. Brian David Amai"}
                     </div>
-                    <div className="text-[11px] text-slate-400">{cert.instructor_role || "Lead Instructor"}</div>
+                    <div className="text-[11px] text-slate-400">{(cert.instructor_role || "Instructor").replace(/^Lead Instructor$/i, "Instructor")}</div>
                   </div>
                 </div>
               </div>

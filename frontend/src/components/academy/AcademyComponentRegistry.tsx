@@ -2,6 +2,17 @@
 
 import React from "react";
 import { AcademyRenderingEngine } from "./AcademyRenderingEngine";
+import {
+  DTPNegotiationSimulator,
+  ModeCompatibilityMatrixExplorer,
+  TrunkNegotiationVisualizer,
+  DTPPacketAnalyzer,
+  SwitchPortStateExplorer,
+  TrunkFormationSimulator,
+  EnterpriseDTPPlanner,
+  DTPTroubleshootingSimulator,
+} from "./D2S5DtpWorkbenches";
+
 import { IPv4MasteryStudio } from "./IPv4MasteryStudio";
 import {
   IPv6AddressExplorer,
@@ -235,6 +246,15 @@ export const ACADEMY_COMPONENT_REGISTRY: Record<string, AcademyRegistryEntry> = 
   EnterpriseTrunkDesigner: { id: "EnterpriseTrunkDesigner", category: "VISUALIZER", description: "Hardened enterprise trunk designer.", supportsSections: ["D2-S4"], render: () => <EnterpriseTrunkDesigner /> },
   MultiSwitchTrafficExplorer: { id: "MultiSwitchTrafficExplorer", category: "VISUALIZER", description: "Multi-switch VLAN traffic explorer.", supportsSections: ["D2-S4"], render: () => <MultiSwitchTrafficExplorer /> },
   TrunkTroubleshootingSimulator: { id: "TrunkTroubleshootingSimulator", category: "VISUALIZER", description: "NOC trunk troubleshooting simulator.", supportsSections: ["D2-S4"], render: () => <TrunkTroubleshootingSimulator /> },
+  DTPNegotiationSimulator: { id: "DTPNegotiationSimulator", category: "VISUALIZER", description: "Interactive DTP mode negotiation simulator.", supportsSections: ["D2-S5"], render: () => <DTPNegotiationSimulator /> },
+  ModeCompatibilityMatrixExplorer: { id: "ModeCompatibilityMatrixExplorer", category: "VISUALIZER", description: "DTP 5x5 mode compatibility matrix explorer.", supportsSections: ["D2-S5"], render: () => <ModeCompatibilityMatrixExplorer /> },
+  TrunkNegotiationVisualizer: { id: "TrunkNegotiationVisualizer", category: "VISUALIZER", description: "Step-by-step DTP trunk negotiation visualizer.", supportsSections: ["D2-S5"], render: () => <TrunkNegotiationVisualizer /> },
+  DTPPacketAnalyzer: { id: "DTPPacketAnalyzer", category: "VISUALIZER", description: "Wire-level DTP multicast frame & TLV analyzer.", supportsSections: ["D2-S5"], render: () => <DTPPacketAnalyzer /> },
+  SwitchPortStateExplorer: { id: "SwitchPortStateExplorer", category: "VISUALIZER", description: "Administrative vs operational switchport state explorer.", supportsSections: ["D2-S5"], render: () => <SwitchPortStateExplorer /> },
+  TrunkFormationSimulator: { id: "TrunkFormationSimulator", category: "VISUALIZER", description: "Automatic trunk formation rule simulator.", supportsSections: ["D2-S5"], render: () => <TrunkFormationSimulator /> },
+  EnterpriseDTPPlanner: { id: "EnterpriseDTPPlanner", category: "VISUALIZER", description: "Enterprise nonegotiate hardening planner.", supportsSections: ["D2-S5"], render: () => <EnterpriseDTPPlanner /> },
+  DTPTroubleshootingSimulator: { id: "DTPTroubleshootingSimulator", category: "VISUALIZER", description: "NOC DTP fault troubleshooting simulator.", supportsSections: ["D2-S5"], render: () => <DTPTroubleshootingSimulator /> },
+
   EthernetFrameVisualizer: {
     id: "EthernetFrameVisualizer",
     category: "VISUALIZER",

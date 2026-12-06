@@ -90,10 +90,10 @@ export default function PublicCertificateVerifyPage() {
                     {cert.instructor_name || "Prof. Brian David Amai"}
                   </div>
                   <div className="text-xs text-emerald-400 mb-1.5">
-                    {cert.instructor_role || "Lead Instructor"}
+                    {(cert.instructor_role || "Instructor").replace(/^Lead Instructor$/i, "Instructor")}
                   </div>
                   <div className="text-[11px] text-slate-300 border-t border-slate-800 pt-1">
-                    {cert.issuer_name || "Office of the Academic Director"}
+                    {(cert.issuer_name || "Academic Director").replace(/^Office of the Academic Director$/i, "Academic Director")}
                   </div>
                 </div>
 

@@ -2,6 +2,7 @@
 
 import { TopologyCanvas, TopoNode, TopoLink } from "@/components/TopologyCanvas";
 import { CertificateModal, CertificateData } from "@/components/CertificateModal";
+import { PlanLimitModal } from "@/components/PlanLimitModal";
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -9,7 +10,7 @@ import dynamic from "next/dynamic";
 import { api } from "@/lib/api";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { CheckCircle, Square, Award, Network, Terminal as TermIcon, BookOpen, Cpu } from "lucide-react";
+import { CheckCircle, Square, Award, Network, Terminal as TermIcon, BookOpen, Cpu, Clock, AlertTriangle } from "lucide-react";
 
 const TerminalEmulator = dynamic(() => import("@/components/TerminalEmulator"), { ssr: false });
 
@@ -50,6 +51,12 @@ export default function ActiveLabWorkspace() {
   const [mountedNodes, setMountedNodes] = useState<string[]>(["R1"]);
   const [activeCertificate, setActiveCertificate] = useState<CertificateData | null>(null);
   const [leftTab, setLeftTab] = useState<"guide" | "topology" | "ios-ref">("guide");
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const [isUnlimitedQuota, setIsUnlimitedQuota] = useState<boolean>(false);
+  const [tierName, setTierName] = useState<string>("Explorer");
+  const [quotaBanner, setQuotaBanner] = useState<{ level: "info" | "warn" | "critical"; text: string } | null>(null);
+  const [dismissedMilestones, setDismissedMilestones] = useState<Record<string, boolean>>({});
+  const [quotaExpiredModal, setQuotaExpiredModal] = useState<string | null>(null);
 
   useEffect(() => {
     api.get(`/labs/sessions/${sessionId}`).then(async (res) => {
@@ -69,6 +76,73 @@ export default function ActiveLabWorkspace() {
       }
     });
   }, [sessionId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const syncQuota = () => {
+      api.get("/billing/plans")
+        .then((res) => {
+          if (cancelled) return;
+          const ent = res.data?.entitlement;
+          if (!ent) return;
+          setTierName(ent.tier_name || "Explorer");
+          if (ent.is_unlimited) {
+            setIsUnlimitedQuota(true);
+            setRemainingSeconds(null);
+            return;
+          }
+          setIsUnlimitedQuota(false);
+          const secs = Math.max(0, Math.round((Number(ent.remaining_minutes) || 0) * 60));
+          setRemainingSeconds(secs);
+        })
+        .catch(() => {});
+    };
+    syncQuota();
+    const poll = setInterval(syncQuota, 20000);
+    return () => {
+      cancelled = true;
+      clearInterval(poll);
+    };
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (isUnlimitedQuota || remainingSeconds === null) return;
+    if (remainingSeconds <= 0) {
+      api.post(`/labs/sessions/${sessionId}/stop`).catch(() => {});
+      setQuotaExpiredModal(
+        `Your ${tierName} plan compute time has reached 0 minutes. Upgrade your plan to launch and continue live lab topologies.`
+      );
+      return;
+    }
+
+    const minsLeft = Math.ceil(remainingSeconds / 60);
+    if (remainingSeconds <= 60) {
+      setQuotaBanner({
+        level: "critical",
+        text: `Final minute warning: ${remainingSeconds}s remaining on your ${tierName} plan before this lab session closes.`,
+      });
+    } else if (minsLeft <= 5 && !dismissedMilestones["5m"]) {
+      setQuotaBanner({
+        level: "warn",
+        text: `5-Minute Quota Alert: ~${minsLeft} min remaining on your ${tierName} plan. Save your work or upgrade to extend compute time.`,
+      });
+    } else if (minsLeft <= 15 && minsLeft > 5 && !dismissedMilestones["15m"]) {
+      setQuotaBanner({
+        level: "warn",
+        text: `15-Minute Quota Alert: ~${minsLeft} mins remaining on your ${tierName} plan.`,
+      });
+    } else if (minsLeft <= 30 && minsLeft > 15 && !dismissedMilestones["30m"]) {
+      setQuotaBanner({
+        level: "info",
+        text: `30-Minute Quota Notice: ~${minsLeft} mins remaining on your ${tierName} plan.`,
+      });
+    }
+
+    const tick = setTimeout(() => {
+      setRemainingSeconds((prev) => (prev !== null && prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearTimeout(tick);
+  }, [remainingSeconds, isUnlimitedQuota, tierName, dismissedMilestones, sessionId]);
 
   const nodes: TopoNode[] = useMemo(() => {
     if (template?.topology_spec?.nodes?.length) return template.topology_spec.nodes;
@@ -114,6 +188,22 @@ export default function ActiveLabWorkspace() {
           </span>
         </div>
         <div className="flex items-center gap-3">
+          {!isUnlimitedQuota && remainingSeconds !== null && (
+            <span
+              className={`text-xs px-2.5 py-1 rounded-full border font-mono font-semibold flex items-center gap-1.5 ${
+                remainingSeconds <= 60
+                  ? "bg-red-500/20 border-red-500/50 text-red-200 animate-pulse"
+                  : remainingSeconds <= 300
+                  ? "bg-amber-500/20 border-amber-500/40 text-amber-200"
+                  : "bg-slate-800 border-slate-700 text-slate-300"
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              {remainingSeconds <= 60
+                ? `${remainingSeconds}s left`
+                : `${Math.ceil(remainingSeconds / 60)}m quota left`}
+            </span>
+          )}
           <button
             onClick={handleGrade}
             disabled={grading}
@@ -130,6 +220,46 @@ export default function ActiveLabWorkspace() {
           </button>
         </div>
       </div>
+
+      {quotaBanner && (
+        <div
+          className={`px-6 py-2.5 border-b flex items-center justify-between gap-4 text-xs ${
+            quotaBanner.level === "critical"
+              ? "bg-red-950/80 border-red-500/50 text-red-100"
+              : quotaBanner.level === "warn"
+              ? "bg-amber-950/70 border-amber-500/40 text-amber-100"
+              : "bg-sky-950/60 border-sky-500/40 text-sky-100"
+          }`}
+        >
+          <div className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
+            <span>{quotaBanner.text}</span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => router.push("/pricing")}
+              className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold transition"
+            >
+              Upgrade Plan
+            </button>
+            {quotaBanner.level !== "critical" && (
+              <button
+                onClick={() => {
+                  const mins = remainingSeconds ? Math.ceil(remainingSeconds / 60) : 0;
+                  const key = mins <= 5 ? "5m" : mins <= 15 ? "15m" : "30m";
+                  setDismissedMilestones((prev) => ({ ...prev, [key]: true }));
+                  setQuotaBanner(null);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 font-semibold"
+              >
+                Dismiss
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      <PlanLimitModal message={quotaExpiredModal} onClose={() => setQuotaExpiredModal(null)} />
 
       {/* Main Split Workspace */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">

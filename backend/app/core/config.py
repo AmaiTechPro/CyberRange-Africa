@@ -3,7 +3,7 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     PROJECT_NAME: str = "CyberRange Learning Center"
     ACADEMY_NAME: str = "CyberRange Learning Center"
-    ACADEMY_ISSUER_NAME: str = "Office of the Academic Director"
+    ACADEMY_ISSUER_NAME: str = "Academic Director"
     ACADEMY_ISSUER_ROLE: str = "CyberRange Learning Center"
     API_V1_STR: str = "/api/v1"
     SECRET_KEY: str = "CHANGE_ME_IN_PRODUCTION_32_BYTE_HEX_KEY"

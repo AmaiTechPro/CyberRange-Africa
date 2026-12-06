@@ -27,107 +27,85 @@ function drawDirectorSignature(
   rightX: number,
   baseY: number,
   inkRgb: [number, number, number] = [248, 250, 252],
-  accentRgb: [number, number, number] = [16, 185, 129]
+  accentRgb: [number, number, number] = [52, 211, 153]
 ) {
-  const s = 0.21;
-  const ox = rightX - 250 * s;
-  const oy = baseY - 76 * s;
-  const px = (x: number) => ox + x * s;
-  const py = (y: number) => oy + y * s;
+  const ox = rightX - 48;
+  const oy = baseY - 14;
   doc.setDrawColor(inkRgb[0], inkRgb[1], inkRgb[2]);
-  doc.setLineWidth(0.72);
+  doc.setLineWidth(0.55);
   doc.setLineCap("round");
   doc.setLineJoin("round");
-  doc.line(px(28), py(14), px(28), py(66));
+  // Sweeping executive initial
+  doc.lines([[2.6, -7.8, 6.2, -9.8, 7.2, -8.8], [1.0, 1.0, 1.5, 6.8, 3.0, 8.4]], ox + 4, oy + 11.5, [1, 1], "S");
+  doc.lines([[3.5, -1.0, 7.5, -1.5, 10.5, -0.8]], ox + 5, oy + 8.2, [1, 1], "S");
+  // Fluid cursive ribbon + ascender
   doc.lines(
     [
-      [24 * s, -5 * s, 44 * s, 7 * s, 28 * s, 20 * s],
-      [-10 * s, 7 * s, -24 * s, 5 * s, -24 * s, 5 * s],
-      [24 * s, -3 * s, 46 * s, 8 * s, 26 * s, 22 * s],
-      [-12 * s, 7 * s, -28 * s, 3 * s, -26 * s, -1 * s],
+      [2.2, -2.2, 4.0, -2.0, 5.0, -0.2],
+      [1.2, 1.8, 4.0, -5.5, 5.5, -7.0],
+      [0.8, -0.8, -1.5, 7.2, 0.5, 7.8],
+      [2.0, 0.5, 4.0, -2.8, 6.0, -1.8],
+      [1.8, 1.0, 3.5, 1.8, 6.0, -0.2],
+      [2.5, -2.0, 6.0, -2.8, 11.5, -2.2],
     ],
-    px(24),
-    py(16),
+    ox + 16,
+    oy + 9.8,
     [1, 1],
     "S"
   );
-  doc.lines(
-    [
-      [8 * s, -13 * s, 14 * s, 2 * s, 20 * s, -1 * s],
-      [6 * s, -3 * s, 10 * s, -11 * s, 14 * s, 0 * s],
-      [4 * s, 6 * s, 10 * s, -10 * s, 15 * s, 0 * s],
-      [5 * s, 6 * s, 11 * s, -10 * s, 17 * s, 0 * s],
-      [5 * s, 5 * s, 14 * s, 0 * s, 26 * s, -13 * s],
-      [10 * s, -12 * s, 10 * s, -30 * s, 4 * s, -29 * s],
-      [-6 * s, 1 * s, -6 * s, 32 * s, 1 * s, 44 * s],
-      [5 * s, 7 * s, 17 * s, 1 * s, 27 * s, -9 * s],
-      [7 * s, -7 * s, 11 * s, 7 * s, 18 * s, 6 * s],
-      [8 * s, -1 * s, 18 * s, -10 * s, 28 * s, -13 * s],
-      [8 * s, -2 * s, 14 * s, 4 * s, 20 * s, 2 * s],
-    ],
-    px(54),
-    py(56),
-    [1, 1],
-    "S"
-  );
+  // Tapered fountain-pen underline
   doc.setDrawColor(accentRgb[0], accentRgb[1], accentRgb[2]);
-  doc.setLineWidth(0.5);
-  doc.line(px(20), py(75), px(198), py(74));
+  doc.setLineWidth(0.38);
+  doc.lines([[14, -0.8, 29, -1.0, 44, -0.3]], ox + 4, oy + 13.5, [1, 1], "S");
 }
 
 function drawInstructorSignature(
   doc: jsPDF,
   leftX: number,
   baseY: number,
-  instructorName: string,
+  _instructorName: string,
   inkRgb: [number, number, number] = [248, 250, 252],
-  accentRgb: [number, number, number] = [16, 185, 129]
+  accentRgb: [number, number, number] = [52, 211, 153]
 ) {
-  let h = 2166136261;
-  for (let i = 0; i < instructorName.length; i++) {
-    h ^= instructorName.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  let s = h >>> 0;
-  const parts = instructorName.trim().split(/\s+/);
+  const ox = leftX;
+  const oy = baseY - 14;
   doc.setDrawColor(inkRgb[0], inkRgb[1], inkRgb[2]);
-  doc.setLineWidth(0.65);
+  doc.setLineWidth(0.55);
   doc.setLineCap("round");
   doc.setLineJoin("round");
-  let x = leftX + 2;
-  const lineY = baseY - 3.2;
-  parts.forEach((word, wIdx) => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    const capH = 5.5 + (s % 3);
-    const capW = 3.2 + ((s >> 4) % 2);
-    doc.lines(
-      [
-        [-0.8, -capH, capW, -capH - 0.8, capW * 0.65, -capH * 0.45],
-        [-capW * 0.45, capH * 0.2, capW * 0.4, capH * 0.25, capW * 0.35, capH * 0.45],
-      ],
-      x,
-      lineY,
-      [1, 1],
-      "S"
-    );
-    x += capW + 1.0;
-    const steps = Math.min(Math.max(word.length - 1, 2), 6);
-    for (let i = 0; i < steps; i++) {
-      s = (s * 1664525 + 1013904223) >>> 0;
-      const isAsc = (word.charCodeAt(i + 1) || 97) % 5 === 0;
-      const peak = isAsc ? -(4.8 + (s % 2)) : -(2.2 + (s % 2));
-      const dx = 1.9 + ((s >> 3) % 1.2);
-      if (x + dx > leftX + 54) break;
-      doc.lines([[dx * 0.35, peak, dx * 0.7, peak - 0.4, dx, 0]], x, lineY, [1, 1], "S");
-      x += dx;
-    }
-    if (wIdx < parts.length - 1 && x < leftX + 48) x += 1.8;
-  });
-  const endX = Math.min(x + 4.5, leftX + 56);
-  doc.lines([[2.2, -1.6, 4.5, -2.2]], Math.max(x - 2, leftX + 10), lineY + 0.8, [1, 1], "S");
+  // Sweeping calligraphic initial
+  doc.lines(
+    [
+      [1.5, -7.8, 6.5, -9.8, 7.5, -7.2],
+      [0.8, 2.0, -4.5, 3.2, -5.8, 3.2],
+      [3.8, -0.2, 7.2, 0.8, 6.2, 3.2],
+      [-1.0, 2.2, -6.0, 2.0, -4.5, -0.2],
+    ],
+    ox + 2,
+    oy + 11.2,
+    [1, 1],
+    "S"
+  );
+  // Fluid cursive signature ribbon
+  doc.lines(
+    [
+      [2.5, -2.5, 4.0, -2.5, 5.0, -0.5],
+      [1.0, 1.5, 3.5, -2.2, 5.5, -1.2],
+      [1.5, 0.8, 2.5, 2.2, 5.0, -0.5],
+      [2.5, -3.0, 4.5, -5.2, 3.5, -1.8],
+      [-1.0, 3.5, 0.5, 4.8, 3.5, 2.5],
+      [2.0, -1.5, 3.5, -0.5, 5.5, 0.8],
+      [2.5, 1.2, 6.0, -2.5, 11.0, -4.8],
+    ],
+    ox + 10.5,
+    oy + 10.0,
+    [1, 1],
+    "S"
+  );
+  // Tapered fountain-pen underline
   doc.setDrawColor(accentRgb[0], accentRgb[1], accentRgb[2]);
-  doc.setLineWidth(0.48);
-  doc.line(leftX, baseY, Math.max(endX, leftX + 46), baseY);
+  doc.setLineWidth(0.38);
+  doc.lines([[14, -1.0, 29, -1.2, 44, -0.5]], ox + 2, oy + 13.5, [1, 1], "S");
 }
 
 export async function downloadCertificatePDF(cert: CertificateData, verifyUrl: string) {
@@ -211,7 +189,7 @@ export async function downloadCertificatePDF(cert: CertificateData, verifyUrl: s
 
   const leftMargin = 26;
   const instructorName = cert.instructor_name || "Prof. Brian David Amai";
-  const instructorRole = cert.instructor_role || "Lead Instructor";
+  const instructorRole = (cert.instructor_role || "Instructor").replace(/^Lead Instructor$/i, "Instructor");
   drawInstructorSignature(doc, leftMargin, 158, instructorName);
   doc.setTextColor(248, 250, 252);
   doc.setFont("helvetica", "bold");
@@ -256,7 +234,7 @@ export async function downloadCertificatePDF(cert: CertificateData, verifyUrl: s
   doc.setTextColor(248, 250, 252);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10.5);
-  doc.text(cert.issuer_name || "Office of the Academic Director", rightMargin, 164, { align: "right" });
+  doc.text((cert.issuer_name || "Academic Director").replace(/^Office of the Academic Director$/i, "Academic Director"), rightMargin, 164, { align: "right" });
   doc.setTextColor(16, 185, 129);
   doc.setFontSize(8.8);
   doc.text(cert.academy_name || "CyberRange Learning Center", rightMargin, 169.5, { align: "right" });
@@ -393,7 +371,7 @@ export function downloadTranscriptPDF(transcript: any) {
   doc.setTextColor(15, 23, 42);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
-  doc.text(transcript.academy?.issuer_name || "Office of the Academic Director", w - 16, signY + 5, { align: "right" });
+  doc.text((transcript.academy?.issuer_name || "Academic Director").replace(/^Office of the Academic Director$/i, "Academic Director"), w - 16, signY + 5, { align: "right" });
   doc.setTextColor(5, 150, 105);
   doc.setFontSize(8.2);
   doc.text(transcript.academy?.name || "CyberRange Learning Center", w - 16, signY + 10, { align: "right" });

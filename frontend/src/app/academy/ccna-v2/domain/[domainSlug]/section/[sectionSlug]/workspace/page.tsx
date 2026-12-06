@@ -2,8 +2,9 @@
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
+import { PlanLimitModal } from "@/components/PlanLimitModal";
 import {
   buildSectionHref,
   DOMAIN_REGISTRY,
@@ -41,6 +42,8 @@ import {
   X,
 } from "lucide-react";
 
+const _CLIENT_BUNDLE_CACHE = new Map<string, any>();
+
 type WorkspaceTab =
   | "LESSONS"
   | "LABS"
@@ -60,7 +63,10 @@ const VALID_TABS: WorkspaceTab[] = [
 
 function IsolatedCcnaV2WorkspaceContent() {
   const params = useParams();
+  const router = useRouter();
   const searchParams = useSearchParams();
+  const [launchingLabId, setLaunchingLabId] = useState<string | null>(null);
+  const [upgradeMessage, setUpgradeMessage] = useState<string | null>(null);
   const domainKey = normalizeDomainSlug(String(params?.domainSlug || "d1")) || "D1";
   const domain = DOMAIN_REGISTRY[domainKey];
   const rawSection = String(params?.sectionSlug || "");
@@ -208,6 +214,29 @@ function IsolatedCcnaV2WorkspaceContent() {
       icon: <Award className="w-3.5 h-3.5" />,
     },
   ];
+
+
+  const launchSandboxLab = async (kind: "guided" | "troubleshooting", lab: any) => {
+    setLaunchingLabId(lab.id);
+    setError(null);
+    try {
+      const res = await api.post(`/academy/labs/${kind}/${lab.id}/launch`);
+      if (res.data?.session_id) {
+        router.push(`/lab/${res.data.session_id}`);
+        return;
+      }
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const detail = err?.response?.data?.detail || "Monthly lab limit reached for your current plan. Upgrade your plan to continue launching live topologies.";
+      if (status === 402) {
+        setUpgradeMessage(detail);
+      } else {
+        setError(detail);
+      }
+    } finally {
+      setLaunchingLabId(null);
+    }
+  };
 
   const toggleKcOption = (checkId: string, key: string, multi: boolean) => {
     setKcAnswers((prev) => {
@@ -404,10 +433,13 @@ function IsolatedCcnaV2WorkspaceContent() {
       </section>
 
       {error && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-4 text-xs text-amber-200">
-          Backend bundle notice: {error}. Section-owned interactive simulators remain active below.
+        <div className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-4 text-xs text-amber-200 flex items-center justify-between gap-3">
+          <span>{error}</span>
+          <button onClick={() => setError(null)} className="text-amber-300 hover:text-white font-semibold">Dismiss</button>
         </div>
       )}
+
+      <PlanLimitModal message={upgradeMessage} onClose={() => setUpgradeMessage(null)} />
 
       {activeTab === "LESSONS" && (
         <section className="grid lg:grid-cols-12 gap-5">
@@ -723,10 +755,8 @@ function IsolatedCcnaV2WorkspaceContent() {
                     <button
                       key={lab.id}
                       type="button"
-                      onClick={() => {
-                        setActiveLab({ kind: "GUIDED", data: lab });
-                        setCliHistory([]);
-                      }}
+                      onClick={() => launchSandboxLab("guided", lab)}
+                      disabled={launchingLabId === lab.id}
                       className={`w-full text-left rounded-xl border p-3.5 text-xs transition space-y-1.5 ${
                         isSelected
                           ? "border-cyan-400 bg-cyan-500/10"
@@ -738,7 +768,7 @@ function IsolatedCcnaV2WorkspaceContent() {
                           {section.id} · GUIDED-{String(idx + 1).padStart(2, "0")} · +{lab.xp_reward || 50} XP
                         </span>
                         <span className="text-cyan-300 inline-flex items-center gap-0.5 font-bold">
-                          Launch Lab <ChevronRight className="w-3.5 h-3.5" />
+                          {launchingLabId === lab.id ? "Provisioning NetLab Pod..." : "Launch in Lab Sandbox"} <ChevronRight className="w-3.5 h-3.5" />
                         </span>
                       </div>
                       <div className="font-bold text-white">{lab.title}</div>
@@ -767,10 +797,8 @@ function IsolatedCcnaV2WorkspaceContent() {
                     <button
                       key={lab.id}
                       type="button"
-                      onClick={() => {
-                        setActiveLab({ kind: "TROUBLESHOOTING", data: lab });
-                        setCliHistory([]);
-                      }}
+                      onClick={() => launchSandboxLab("troubleshooting", lab)}
+                      disabled={launchingLabId === lab.id}
                       className={`w-full text-left rounded-xl border p-3.5 text-xs transition space-y-1.5 ${
                         isSelected
                           ? "border-amber-400 bg-amber-500/10"
@@ -783,7 +811,7 @@ function IsolatedCcnaV2WorkspaceContent() {
                           {lab.xp_reward || 65} XP
                         </span>
                         <span className="text-amber-300 inline-flex items-center gap-0.5 font-bold">
-                          Open Ticket <ChevronRight className="w-3.5 h-3.5" />
+                          {launchingLabId === lab.id ? "Provisioning NetLab Pod..." : "Open in Lab Sandbox"} <ChevronRight className="w-3.5 h-3.5" />
                         </span>
                       </div>
                       <div className="font-bold text-white">{lab.title}</div>
@@ -842,7 +870,7 @@ function IsolatedCcnaV2WorkspaceContent() {
               </div>
             </div>
           ) : (
-            <p className="text-xs text-slate-400">No flashcards seeded for {section.id} yet.</p>
+            <p className="text-xs text-slate-400">No active-recall flashcards are assigned to {section.id} — review the lesson summaries and knowledge checks.</p>
           )}
         </section>
       )}

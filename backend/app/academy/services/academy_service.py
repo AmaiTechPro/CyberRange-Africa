@@ -1,4 +1,9 @@
+
 from __future__ import annotations
+
+import time
+_BUNDLE_CACHE: dict[str, tuple[float, object]] = {}
+_BUNDLE_TTL_SEC = 120.0
 
 from uuid import UUID
 
@@ -52,6 +57,10 @@ class AcademyService(
         self.repo = AcademyRepository(db)
 
     async def get_domain_bundle(self, domain_code: str) -> DomainCurriculumBundle:
+        key = domain_code.strip().upper()
+        cached = _BUNDLE_CACHE.get(key)
+        if cached and (time.monotonic() - cached[0]) < _BUNDLE_TTL_SEC:
+            return cached[1]
         domain = await self.repo.get_domain_by_code(domain_code)
         if not domain:
             raise ValueError(f"Academy domain '{domain_code}' not found.")
@@ -64,7 +73,7 @@ class AcademyService(
         cheat_sheets = await self.repo.list_cheat_sheets(domain.id)
         exams = await self.repo.list_domain_exams(domain.id)
 
-        return DomainCurriculumBundle(
+        bundle = DomainCurriculumBundle(
             domain=DomainRead.model_validate(domain),
             objectives=[LearningObjectiveRead.model_validate(o) for o in domain.objectives],
             lessons=[
@@ -102,6 +111,8 @@ class AcademyService(
                 for ex in exams
             ],
         )
+        _BUNDLE_CACHE[key] = (time.monotonic(), bundle)
+        return bundle
 
     async def evaluate_knowledge_check(
         self, submission: KnowledgeCheckSubmission

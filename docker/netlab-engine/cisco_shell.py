@@ -569,8 +569,19 @@ class CiscoIOSShell:
                 "exit": "Exit from routing protocol configuration mode",
                 "end": "Exit from configure mode",
             }
+        if self.mode == "config-vlan":
+            return {
+                "name": "Ascii name of the VLAN",
+                "state": "Operational state of the VLAN",
+                "no": "Negate a command or set its defaults",
+                "do": "To run exec commands in config mode",
+                "exit": "Exit from VLAN configuration mode",
+                "end": "Exit from configure mode",
+            }
         if self.mode == "config-line":
             return {
+                "console": "Primary terminal line",
+                "vty": "Virtual terminal",
                 "password": "Set a password",
                 "login": "Enable password checking",
                 "logging": "Modify message logging facilities",
@@ -582,6 +593,93 @@ class CiscoIOSShell:
                 "end": "Exit from configure mode",
             }
         return CONFIG_COMMANDS
+
+    def _expand_command_tokens(self, cmd: str) -> tuple[str | None, str | None]:
+        """Unambiguous Cisco IOS prefix expander across all CLI modes (zero hardcoding)."""
+        parts = cmd.split()
+        if not parts:
+            return cmd, None
+
+        sub_grammars: dict[tuple[str, ...], list[str]] = {
+            ("configure",): ["terminal"],
+            ("line",): ["console", "vty"],
+            ("login",): ["local"],
+            ("logging",): ["synchronous"],
+            ("transport",): ["input"],
+            ("transport", "input"): ["ssh", "telnet", "all", "none"],
+            ("service",): ["password-encryption", "timestamps"],
+            ("ip",): ["address", "domain-name", "route", "ssh", "nat", "access-group", "access-list", "default-gateway", "routing"],
+            ("ip", "ssh"): ["version"],
+            ("crypto",): ["key"],
+            ("crypto", "key"): ["generate"],
+            ("crypto", "key", "generate"): ["rsa"],
+            ("switchport",): ["mode", "access", "trunk", "voice", "nonegotiate", "port-security"],
+            ("switchport", "mode"): ["access", "trunk", "dynamic"],
+            ("switchport", "access"): ["vlan"],
+            ("switchport", "voice"): ["vlan"],
+            ("switchport", "trunk"): ["allowed", "native", "encapsulation"],
+            ("switchport", "trunk", "allowed"): ["vlan"],
+            ("switchport", "trunk", "native"): ["vlan"],
+            ("switchport", "trunk", "encapsulation"): ["dot1q", "isl", "negotiate"],
+            ("spanning-tree",): ["mode", "portfast", "bpduguard", "vlan", "guard"],
+            ("spanning-tree", "mode"): ["pvst", "rapid-pvst", "mst"],
+            ("spanning-tree", "bpduguard"): ["enable", "disable"],
+            ("encapsulation",): ["dot1q"],
+            ("vrf",): ["definition", "forwarding"],
+            ("write",): ["memory"],
+            ("copy",): ["running-config"],
+            ("copy", "running-config"): ["startup-config"],
+            ("erase",): ["startup-config"],
+            ("terminal",): ["length"],
+        }
+
+        expanded: list[str] = []
+        skip_prefix_resolution = False
+
+        for idx, tok in enumerate(parts):
+            low = tok.lower()
+            if skip_prefix_resolution:
+                expanded.append(tok)
+                continue
+
+            # Preserve free-form payloads after description / banner / secret / password / name
+            if expanded and expanded[-1] in ("description", "motd", "secret", "password", "name"):
+                expanded.append(tok)
+                skip_prefix_resolution = True
+                continue
+
+            # Expand attached interface shorthand (e.g. g0/1, fa0/2, vl10, lo0)
+            m_if = re.match(r"^(gi|gigabitethernet|fa|fastethernet|te|tengigabitethernet|lo|loopback|vl|vlan|po|port-channel|tu|tunnel|se|serial)([\d/\.]+)$", tok, re.I)
+            if m_if and expanded and expanded[-1] == "interface":
+                expanded.append(canonical_if(tok))
+                continue
+
+            # Determine candidate dictionary at this token depth
+            if idx == 0:
+                candidates = list(self._context_dict([]).keys())
+            elif idx == 1 and expanded[0] == "no":
+                candidates = [k for k in self._context_dict([]).keys() if k != "no"]
+            else:
+                norm_prefix = tuple(expanded[1:] if expanded[0] == "no" else expanded)
+                candidates = sub_grammars.get(norm_prefix, [])
+
+            if not candidates:
+                expanded.append(tok)
+                continue
+
+            if low in candidates:
+                expanded.append(low)
+                continue
+
+            matches = [c for c in candidates if c.startswith(low)]
+            if len(matches) == 1:
+                expanded.append(matches[0])
+            elif len(matches) > 1:
+                return None, f'% Ambiguous command:  "{tok}"'
+            else:
+                expanded.append(tok)
+
+        return " ".join(expanded), None
 
     def print_context_help(self, current_text: str):
         trailing_space = current_text.endswith(" ") or current_text == ""
@@ -729,6 +827,7 @@ class CiscoIOSShell:
             "config-if": f"{h}(config-if)#",
             "config-router": f"{h}(config-router)#",
             "config-line": f"{h}(config-line)#",
+            "config-vlan": f"{h}(config-vlan)#",
             "config-vrf": f"{h}(config-vrf)#",
             "config-route-map": f"{h}(config-route-map)#",
             "config-nacl": f"{h}(config-ext-nacl)#",
@@ -1040,10 +1139,17 @@ class CiscoIOSShell:
         cmd = re.sub(r"\s+", " ", raw_line.strip())
         if not cmd:
             return True
+        if not cmd.endswith("?"):
+            expanded_cmd, ambig_err = self._expand_command_tokens(cmd)
+            if ambig_err:
+                print(ambig_err)
+                return True
+            if expanded_cmd:
+                cmd = expanded_cmd
         low = cmd.lower()
 
         if low in ("exit", "quit"):
-            if self.mode in ("config-if", "config-router", "config-line", "config-vrf", "config-route-map", "config-nacl"):
+            if self.mode in ("config-if", "config-router", "config-line", "config-vlan", "config-vrf", "config-route-map", "config-nacl"):
                 self.mode = "config"
             elif self.mode == "config":
                 self.mode = "priv"
@@ -1180,6 +1286,8 @@ class CiscoIOSShell:
                 vid = cmd.split()[1]
                 self.state["vlans"].setdefault(vid, {"name": f"VLAN{int(vid):04d}", "state": "active"})
                 self.netns_exec(["bridge", "vlan", "add", "dev", "br0", "vid", vid, "self"])
+                self.ctx_name = vid
+                self.mode = "config-vlan"
             elif low.startswith("vrf definition "):
                 vrf = cmd.split()[2]
                 self.state["vrfs"].setdefault(vrf, {"table": 1000 + len(self.state["vrfs"]) + 1})
@@ -1243,6 +1351,13 @@ class CiscoIOSShell:
             out = self.vtysh_exec(["configure terminal", f"route-map {self.ctx_name}", cmd])
             if out:
                 print(out)
+            self._save_state()
+            return True
+
+        if self.mode == "config-vlan":
+            if low.startswith("name "):
+                vname = cmd.split(" ", 1)[1].strip()
+                self.state["vlans"].setdefault(self.ctx_name, {"state": "active"})["name"] = vname
             self._save_state()
             return True
 
