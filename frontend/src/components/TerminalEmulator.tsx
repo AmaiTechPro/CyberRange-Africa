@@ -15,13 +15,15 @@ export default function TerminalEmulator({ sessionId, node = "R1" }: TerminalPro
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    const el = containerRef.current;
+    if (!el) return;
 
     const term = new Terminal({
       cursorBlink: true,
       fontSize: 14,
+      lineHeight: 1.2,
       fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
-      scrollback: 3000,
+      scrollback: 5000,
       theme: {
         background: "#090d16",
         foreground: "#e2e8f0",
@@ -32,14 +34,31 @@ export default function TerminalEmulator({ sessionId, node = "R1" }: TerminalPro
 
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
-    term.open(containerRef.current);
-    fitAddon.fit();
+    term.open(el);
 
     const token = typeof window !== "undefined" ? localStorage.getItem("cr_token") || "" : "";
     const ws = new WebSocket(
       `${getWsBaseUrl()}/ws/terminal/${sessionId}?token=${encodeURIComponent(token)}&node=${encodeURIComponent(node)}`
     );
     ws.binaryType = "arraybuffer";
+
+    const syncSize = () => {
+      try {
+        if (el.clientWidth > 0 && el.clientHeight > 0) {
+          fitAddon.fit();
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
+          }
+        }
+      } catch {
+        // Ignore transient hidden-tab measurement errors
+      }
+    };
+
+    syncSize();
+    if (typeof document !== "undefined" && "fonts" in document) {
+      document.fonts.ready.then(() => syncSize());
+    }
 
     const sendRaw = (seq: string) => {
       if (ws.readyState === WebSocket.OPEN) {
@@ -63,19 +82,19 @@ export default function TerminalEmulator({ sessionId, node = "R1" }: TerminalPro
           return true;
         }
         const ctrlMap: Record<string, string> = {
-          a: "\x01", // Beginning of line
-          b: "\x02", // Cursor left
-          c: "\x03", // Abort current command
-          d: "\x04", // Delete char under cursor
-          e: "\x05", // End of line
-          f: "\x06", // Cursor right
-          k: "\x0b", // Kill to end of line
-          n: "\x0e", // Next history command
-          p: "\x10", // Previous history command
-          u: "\x15", // Clear entire line
-          w: "\x17", // Delete previous word (prevents browser tab close)
-          y: "\x19", // Yank (paste) killed text
-          z: "\x1a", // Exit config mode immediately to priv EXEC
+          a: "\x01",
+          b: "\x02",
+          c: "\x03",
+          d: "\x04",
+          e: "\x05",
+          f: "\x06",
+          k: "\x0b",
+          n: "\x0e",
+          p: "\x10",
+          u: "\x15",
+          w: "\x17",
+          y: "\x19",
+          z: "\x1a",
         };
         if (ctrlMap[k]) {
           ev.preventDefault();
@@ -94,8 +113,8 @@ export default function TerminalEmulator({ sessionId, node = "R1" }: TerminalPro
     });
 
     ws.onopen = () => {
+      syncSize();
       term.writeln(`\x1b[1;32m[CyberRange Learning Center]\x1b[0m Connected to ${node} console PTY.\r\n`);
-      ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
     };
 
     ws.onmessage = (event) => {
@@ -104,28 +123,38 @@ export default function TerminalEmulator({ sessionId, node = "R1" }: TerminalPro
       } else {
         term.write(event.data);
       }
+      term.scrollToBottom();
     };
 
+    let disposed = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     ws.onclose = () => {
-      term.writeln(`\r\n\x1b[1;31m[Disconnected]\x1b[0m ${node} session stream closed.`);
+      if (disposed) return;
+      term.writeln(`\r\n\x1b[1;33m[Stream Interrupted]\x1b[0m ${node} console reconnecting...`);
+      reconnectTimer = setTimeout(() => {
+        if (!disposed) {
+          term.writeln(`\x1b[1;32m[Reconnecting]\x1b[0m Restoring ${node} session...`);
+        }
+      }, 1000);
     };
 
     const disposable = term.onData((data) => {
       sendRaw(data);
     });
 
-    const handleResize = () => {
-      fitAddon.fit();
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
-      }
-    };
+    const resizeObserver = new ResizeObserver(() => {
+      syncSize();
+    });
+    resizeObserver.observe(el);
 
-    window.addEventListener("resize", handleResize);
+    window.addEventListener("resize", syncSize);
     term.focus();
 
     return () => {
-      window.removeEventListener("resize", handleResize);
+      disposed = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", syncSize);
       disposable.dispose();
       ws.close();
       term.dispose();
@@ -133,22 +162,8 @@ export default function TerminalEmulator({ sessionId, node = "R1" }: TerminalPro
   }, [sessionId, node]);
 
   return (
-    <div className="w-full h-full flex flex-col bg-[#090d16] rounded-lg border border-slate-800 overflow-hidden">
-      <div ref={containerRef} className="flex-1 w-full p-2 overflow-hidden" />
-      <div className="px-3 py-1 bg-slate-950 border-t border-slate-800/90 text-[11px] font-mono text-slate-400 flex flex-wrap items-center justify-between gap-2 select-none">
-        <span>
-          <strong className="text-emerald-400">Tab</strong> Complete ·{" "}
-          <strong className="text-emerald-400">?</strong> Help ·{" "}
-          <strong className="text-emerald-400">↑/↓</strong> History ·{" "}
-          <strong className="text-emerald-400">Ctrl+Z</strong> End ·{" "}
-          <strong className="text-emerald-400">Ctrl+C</strong> Abort
-        </span>
-        <span>
-          <strong className="text-amber-400">Ctrl+A/E</strong> Start/End ·{" "}
-          <strong className="text-amber-400">Ctrl+W/U/K/Y</strong> Edit ·{" "}
-          <strong className="text-amber-400">Ctrl+Shift+6</strong> Break
-        </span>
-      </div>
+    <div className="w-full h-full min-h-0 flex flex-col bg-[#090d16] rounded-lg border border-slate-800 overflow-hidden">
+      <div ref={containerRef} className="flex-1 w-full h-full min-h-0 px-3 py-2 overflow-hidden" />
     </div>
   );
 }

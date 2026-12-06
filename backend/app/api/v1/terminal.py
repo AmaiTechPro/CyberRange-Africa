@@ -23,14 +23,17 @@ async def bridge_terminal_websocket(websocket: WebSocket, container_id: str, ses
         safe_node = re.sub(r"[^A-Za-z0-9_-]", "", node or websocket.query_params.get("node", "R1")) or "R1"
 
         shell_cmd = [
-            "/bin/bash",
+            "/bin/sh",
             "-c",
-            f"if [ -x /usr/local/bin/cisco_shell ]; then "
-            f"  for i in $(seq 1 20); do [ -d /var/lib/netlab/{safe_node} ] && break; sleep 0.25; done; "
-            f"  /usr/local/bin/cisco_shell --node {safe_node}; exec /bin/bash; "
-            f"elif [ -x /usr/local/bin/ios_cli ]; then /usr/local/bin/ios_cli; exec /bin/bash; "
-            f"elif command -v vtysh >/dev/null 2>&1; then vtysh; exec /bin/bash; "
-            f"else exec /bin/bash; fi"
+            f"for i in $(seq 1 20); do [ -d /var/lib/netlab/{safe_node} ] && break; sleep 0.25; done; "
+            f"while true; do "
+            f"  if [ -x /usr/local/bin/cisco_shell ]; then "
+            f"    /usr/local/bin/cisco_shell --node {safe_node} || true; "
+            f"  elif [ -x /usr/local/bin/ios_cli ]; then "
+            f"    /usr/local/bin/ios_cli || true; "
+            f"  fi; "
+            f"  sleep 0.2; "
+            f"done"
         ]
         exec_instance = await container.exec(
             cmd=shell_cmd,
