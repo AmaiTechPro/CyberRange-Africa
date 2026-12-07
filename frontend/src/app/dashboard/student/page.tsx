@@ -110,7 +110,14 @@ export default function StudentDashboard() {
           <h1 className="text-3xl font-bold">Student CyberRange</h1>
           <p className="text-slate-400">Practice multi-router Cisco IOS-XE topologies in your browser—complemented by Security, Linux & Cloud labs.</p>
         </div>
-        <div className="flex gap-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <button
+            type="button"
+            onClick={() => router.push("/design-studio")}
+            className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-4 py-3 rounded-xl flex items-center gap-2 text-sm transition shadow-lg shadow-emerald-500/10"
+          >
+            <Network className="w-4 h-4" /> Open Design Studio
+          </button>
           <div className="bg-slate-900 border border-slate-800 px-5 py-3 rounded-xl flex items-center gap-3">
             <Flame className="text-amber-400 w-6 h-6" />
             <div>

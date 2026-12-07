@@ -13,7 +13,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Optional
 
 
 def _resolve_state_dir() -> Path:
@@ -3881,6 +3881,39 @@ class AutomationPlugin(IOSPlugin):
         return None
 
 
+
+class DesignStudioPlugin(IOSPlugin):
+    """Phase NET-B1: CyberRange Network Topology Builder & Design Studio CLI integration."""
+
+    def handle_show(self, engine, ql: str, q: str) -> str | None:
+        if ql in ("design studio", "design readiness", "topology templates"):
+            try:
+                from network_design_studio import DesignStudioEngine
+                studio = DesignStudioEngine()
+                rep = studio.readiness_report()
+                if ql == "topology templates":
+                    lines = ["CyberRange Design Studio Topology Templates (NET-B1):"]
+                    for t in studio.templates.list_templates():
+                        lines.append(f"  [{t['track']:9s}] {t['id']:22s} - {t['name']}")
+                    return "\n".join(lines)
+                sc = rep["scores"]
+                return "\n".join([
+                    "CyberRange Network Topology Builder & Design Studio (NET-B1):",
+                    f"  Device Types Supported            : {rep['device_types_supported']}",
+                    f"  Device Variants Supported         : {rep['device_variants_supported']}",
+                    f"  Link Media Types Supported        : {rep['link_types_supported']}",
+                    f"  Architecture Templates            : {rep['templates_available']}",
+                    f"  Saved User Topologies             : {rep['saved_topologies']}",
+                    f"  Design Studio Readiness Score     : {sc['design_studio_readiness']}/100",
+                    f"  Topology Builder Readiness Score  : {sc['topology_builder_readiness']}/100",
+                    f"  Enterprise Design Readiness Score : {sc['enterprise_design_readiness']}/100",
+                    f"  Platform Stability                : {sc['platform_stability']}/100",
+                ])
+            except Exception as exc:
+                return f"%DesignStudio error: {exc}"
+        return None
+
+
 class IOSCoreEngine:
     def __init__(self, node: str):
         self.node = node
@@ -3917,6 +3950,7 @@ class IOSCoreEngine:
         self.register_plugin(AnsiblePlugin())
         self.register_plugin(TelemetryPlugin())
         self.register_plugin(SecurityManagementPlugin())
+        self.register_plugin(DesignStudioPlugin())
         self.register_plugin(SwitchingL2Plugin())
         self.register_plugin(RoutingFoundationPlugin())
         self.register_plugin(FaultInjectionPlugin())

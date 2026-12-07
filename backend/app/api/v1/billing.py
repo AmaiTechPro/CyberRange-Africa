@@ -34,9 +34,9 @@ PLAN_CATALOG = {
         "billing_type": "free",
         "kes": 0,
         "usd": 0,
-        "monthly_compute_minutes": 120,
+        "monthly_compute_minutes": 15,
         "highlights": [
-            "2 hours/month of live lab container compute",
+            "15 minutes/month of live lab container compute (trial preview)",
             "Introductory modules across all Academic Tracks",
             "Leaderboard XP & watermarked certificate preview",
         ],

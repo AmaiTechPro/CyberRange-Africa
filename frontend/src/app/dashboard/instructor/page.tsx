@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { Network, Plus, Trash2, Move } from "lucide-react";
@@ -271,14 +273,22 @@ export default function InstructorDashboard() {
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-10 space-y-10">
-      <div>
-        <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-400 uppercase tracking-wider mb-1">
-          <Network className="w-4 h-4" /> CCNA &amp; CCNP Enterprise Lab Authoring Studio
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-400 uppercase tracking-wider mb-1">
+            <Network className="w-4 h-4" /> CCNA &amp; CCNP Enterprise Lab Authoring Studio
+          </div>
+          <h1 className="text-3xl font-bold">Instructor Studio &amp; Cohort Analytics</h1>
+          <p className="text-sm text-slate-400 mt-1">
+            Build full Packet Tracer / CML / EVE-NG topologies with Routers, Switches, ASA Firewalls, WLCs, Servers &amp; End Devices.
+          </p>
         </div>
-        <h1 className="text-3xl font-bold">Instructor Studio &amp; Cohort Analytics</h1>
-        <p className="text-sm text-slate-400 mt-1">
-          Build full Packet Tracer / CML / EVE-NG topologies with Routers, Switches, ASA Firewalls, WLCs, Servers &amp; End Devices.
-        </p>
+        <Link
+          href="/design-studio"
+          className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm inline-flex items-center gap-2 transition shrink-0"
+        >
+          <Network className="w-4 h-4" /> Launch Full Design Studio
+        </Link>
       </div>
 
       {analytics && (

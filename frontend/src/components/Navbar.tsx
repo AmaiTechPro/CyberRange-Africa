@@ -180,6 +180,16 @@ function NavbarContent() {
                 Leaderboard
               </Link>
               <Link
+                href="/design-studio"
+                className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition ${
+                  pathname === "/design-studio"
+                    ? "bg-emerald-500/15 text-emerald-400 font-semibold"
+                    : "text-slate-400 hover:text-slate-100 hover:bg-slate-900"
+                }`}
+              >
+                Design Studio
+              </Link>
+              <Link
                 href={dashboardHref}
                 className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition ${
                   pathname?.startsWith("/dashboard")

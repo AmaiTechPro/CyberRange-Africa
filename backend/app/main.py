@@ -230,3 +230,7 @@ app.include_router(phase_e_router, prefix="/api/v1")
 # Additive Academy Engine Router Mount (Domain 1+ Curriculum Framework)
 from app.academy.api.academy_router import academy_router
 app.include_router(academy_router, prefix="/api/v1")
+
+# Additive Network Topology Builder & Design Studio Router Mount (Phase NET-B1)
+from app.api.v1.design_studio import router as design_studio_router
+app.include_router(design_studio_router, prefix="/api/v1")

@@ -5,7 +5,7 @@ import { CertificateModal, CertificateData } from "@/components/CertificateModal
 import { PlanLimitModal } from "@/components/PlanLimitModal";
 
 import { useEffect, useMemo, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { api } from "@/lib/api";
 import ReactMarkdown from "react-markdown";
@@ -44,6 +44,8 @@ function FormattedInstructions({ content, compact = false }: { content: string; 
 export default function ActiveLabWorkspace() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedNode = searchParams.get("node");
   const [session, setSession] = useState<any>(null);
   const [template, setTemplate] = useState<any>(null);
   const [grading, setGrading] = useState(false);
@@ -68,7 +70,17 @@ export default function ActiveLabWorkspace() {
       const found = tpls.data.find((t: any) => t.id === res.data.template_id);
       setTemplate(found);
       const initialNodes: TopoNode[] = found?.topology_spec?.nodes || [];
-      if (initialNodes.length > 0) {
+      if (requestedNode) {
+        const matched = initialNodes.find(
+          (n) =>
+            n.id.toLowerCase() === requestedNode.toLowerCase() ||
+            (n.hostname || "").toLowerCase() === requestedNode.toLowerCase()
+        );
+        const targetId = matched ? matched.id : requestedNode;
+        setActiveNode(targetId);
+        setMountedNodes([targetId]);
+        setLeftTab("topology");
+      } else if (initialNodes.length > 0) {
         const firstId = initialNodes[0].id;
         setActiveNode(firstId);
         setMountedNodes([firstId]);
@@ -177,7 +189,7 @@ export default function ActiveLabWorkspace() {
   if (!session || !template) return <div className="p-10 text-slate-400">Provisioning isolated network topology...</div>;
 
   return (
-    <div className="h-screen flex flex-col bg-slate-950 text-slate-100">
+    <div className="h-[calc(100vh-56px)] overflow-hidden flex flex-col bg-slate-950 text-slate-100">
       {/* Top Control Bar */}
       <div className="h-14 border-b border-slate-800 px-6 flex items-center justify-between bg-slate-900">
         <div className="flex items-center gap-3">
@@ -297,7 +309,7 @@ export default function ActiveLabWorkspace() {
               <div className="space-y-4">
                 <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
                   <div className="text-xs text-slate-400 mb-2 flex justify-between">
-                    <span>Click any device to open its console CLI</span>
+                    <span>Hover any device for interfaces • Click any device to open CLI</span>
                     <span className="text-emerald-400 font-mono">Active: {activeNode}</span>
                   </div>
                   <TopologyCanvas

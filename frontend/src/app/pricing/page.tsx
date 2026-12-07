@@ -69,7 +69,7 @@ function PricingContent() {
           </div>
           <h1 className="text-3xl font-bold text-white">Plans, Lab Compute &amp; Credential Passes</h1>
           <p className="text-sm text-slate-400 mt-1">
-            Start free with 2 hours of monthly lab compute, unlock single certificates on demand, or go Pro for unlimited tracks.
+            Start free with 15 minutes of monthly lab compute to test labs, unlock single certificates on demand, or go Pro for unlimited tracks.
           </p>
         </div>
 
