@@ -8,7 +8,43 @@ export type TopologyLayer =
   | "routing"
   | "vlan"
   | "wireless"
-  | "security";
+  | "security"
+  | "ha"
+  | "enterprise"
+  | "wan"
+  | "datacenter"
+  | "cloud"
+  | "dr"
+  | "soc"
+  | "threat"
+  | "attack_path"
+  | "defensive"
+  | "incident_timeline"
+  | "operations"
+  | "collaboration"
+  | "change"
+  | "audit"
+  | "incident"
+  | "certification"
+  | "integrity"
+  | "digital_twin"
+  | "migration"
+  | "risk"
+  | "capacity"
+    | "timeline"
+  | "global_ecosystem"
+    | "multicloud"
+    | "privacy_trust"
+    | "resilience_dr"
+    | "hyper_scale"
+  | "grc_governance"
+  | "grc_risk"
+  | "grc_compliance"
+  | "grc_audit"
+    | "grc_policy"
+  | "goc_overview"
+    | "goc_service_map"
+  | "ai_intelligence";
 
 export type CanvasViewMode = "icon" | "detailed";
 
@@ -609,6 +645,12 @@ export function TopologyCanvas({
     if (activeLayer === "vlan") return r.includes("switch") || r.includes("l3") || r.includes("9300") || r.includes("pc") || r.includes("laptop");
     if (activeLayer === "wireless") return r.includes("wlc") || r.includes("ap") || r.includes("wireless") || r.includes("laptop") || r.includes("switch");
     if (activeLayer === "security") return r.includes("asa") || r.includes("ngfw") || r.includes("firewall") || r.includes("radius") || r.includes("siem") || r.includes("router");
+    if (activeLayer === "ha") return r.includes("router") || r.includes("l3") || r.includes("9300") || r.includes("isp") || r.includes("wlc") || r.includes("firewall");
+    if (activeLayer === "enterprise" || activeLayer === "dr") return true;
+    if (activeLayer === "wan") return r.includes("router") || r.includes("isp") || r.includes("sdwan") || r.includes("pe") || r.includes("ce");
+    if (activeLayer === "datacenter") return r.includes("spine") || r.includes("leaf") || r.includes("nexus") || r.includes("server") || r.includes("storage") || r.includes("9300");
+    if (activeLayer === "cloud") return r.includes("cloud") || r.includes("isp") || r.includes("firewall") || r.includes("ngfw") || r.includes("router");
+    if (activeLayer === "soc" || activeLayer === "threat" || activeLayer === "attack_path" || activeLayer === "defensive" || activeLayer === "incident_timeline" || activeLayer === "operations" || activeLayer === "collaboration" || activeLayer === "change" || activeLayer === "audit" || activeLayer === "incident" || activeLayer === "certification" || activeLayer === "integrity" || activeLayer === "digital_twin" || activeLayer === "migration" || activeLayer === "risk" || activeLayer === "capacity" || activeLayer === "timeline" || activeLayer === "global_ecosystem" || activeLayer === "multicloud" || activeLayer === "privacy_trust" || activeLayer === "resilience_dr" || activeLayer === "hyper_scale" || activeLayer === "grc_governance" || activeLayer === "grc_risk" || activeLayer === "grc_compliance" || activeLayer === "grc_audit" || activeLayer === "grc_policy" || activeLayer === "goc_overview" || activeLayer === "goc_service_map" || activeLayer === "ai_intelligence") return true;
     return true;
   };
 
@@ -1080,6 +1122,17 @@ export function TopologyCanvas({
         className="w-full h-full"
       >
         <defs>
+          <radialGradient id="rf-heatmap-strong" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#10b981" stopOpacity="0.34" />
+            <stop offset="45%" stopColor="#14b8a6" stopOpacity="0.18" />
+            <stop offset="78%" stopColor="#f59e0b" stopOpacity="0.09" />
+            <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="rf-heatmap-roam" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.24" />
+            <stop offset="70%" stopColor="#6366f1" stopOpacity="0.08" />
+            <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+          </radialGradient>
           <pattern id="netlab-grid-b15" width={gridSize} height={gridSize} patternUnits="userSpaceOnUse">
             <path d={`M ${gridSize} 0 L 0 0 0 ${gridSize}`} fill="none" stroke="#0f172a" strokeWidth="1" />
           </pattern>
@@ -1116,6 +1169,543 @@ export function TopologyCanvas({
             </g>
           );
         })}
+
+                {/* CLI-R8 Wireless View SVG Layer */}
+        {activeLayer === "wireless" && (() => {
+          const apNodes = visibleNodes.filter((n) => (n.role || "").toLowerCase().includes("ap") || (n.role || "").toLowerCase().includes("wireless"));
+          const wlcNodes = visibleNodes.filter((n) => (n.role || "").toLowerCase().includes("wlc"));
+          const clientNodes = visibleNodes.filter((n) => {
+            const r = (n.role || "").toLowerCase();
+            return r.includes("laptop") || r.includes("pc") || r.includes("phone") || r.includes("iot");
+          });
+          return (
+            <g className="pointer-events-none">
+              {/* RF Heatmaps, Coverage Cells & SSID Broadcast Zones */}
+              {apNodes.map((ap, idx) => {
+                const ax = ap.x ?? 240 + idx * 220;
+                const ay = ap.y ?? 200;
+                const isDegraded = ap.status === "error";
+                return (
+                  <g key={`rf-cell-${ap.id}`}>
+                    <circle cx={ax} cy={ay} r="165" fill="url(#rf-heatmap-strong)" />
+                    <circle
+                      cx={ax}
+                      cy={ay}
+                      r="145"
+                      fill="none"
+                      stroke={isDegraded ? "#ef4444" : "#2dd4bf"}
+                      strokeWidth="1.2"
+                      strokeDasharray="5,4"
+                      strokeOpacity="0.65"
+                    />
+                    <circle
+                      cx={ax}
+                      cy={ay}
+                      r="96"
+                      fill="none"
+                      stroke="#38bdf8"
+                      strokeWidth="1"
+                      strokeDasharray="2,3"
+                      strokeOpacity="0.55"
+                    />
+                    <rect x={ax - 62} y={ay - 54} width="124" height="16" rx="4" fill="#020617" fillOpacity="0.88" stroke="#14b8a6" strokeOpacity="0.45" />
+                    <text x={ax} y={ay - 43} fill="#5eead4" fontSize="8.5" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
+                      {isDegraded ? "AP HEALTH: DEGRADED" : "SSID: Corp/Guest • -54dBm"}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* 802.11r / L3 Roaming Overlap Zones Between Adjacent APs */}
+              {apNodes.slice(0, -1).map((apA, i) => {
+                const apB = apNodes[i + 1];
+                const mx = ((apA.x ?? 240) + (apB.x ?? 460)) / 2;
+                const my = ((apA.y ?? 200) + (apB.y ?? 200)) / 2;
+                return (
+                  <g key={`roam-zone-${apA.id}-${apB.id}`}>
+                    <circle cx={mx} cy={my} r="62" fill="url(#rf-heatmap-roam)" stroke="#818cf8" strokeWidth="1" strokeDasharray="3,3" />
+                    <text x={mx} y={my + 3} fill="#a5b4fc" fontSize="8" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
+                      802.11r ROAM ZONE
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* CAPWAP Controller-to-AP Control Tunnels */}
+              {wlcNodes.flatMap((wlc) =>
+                apNodes.map((ap) => (
+                  <g key={`capwap-${wlc.id}-${ap.id}`}>
+                    <line
+                      x1={wlc.x ?? 180}
+                      y1={wlc.y ?? 120}
+                      x2={ap.x ?? 320}
+                      y2={ap.y ?? 220}
+                      stroke="#a855f7"
+                      strokeWidth="1.6"
+                      strokeDasharray="6,4"
+                      strokeOpacity="0.8"
+                    />
+                    <text
+                      x={((wlc.x ?? 180) + (ap.x ?? 320)) / 2}
+                      y={((wlc.y ?? 120) + (ap.y ?? 220)) / 2 - 5}
+                      fill="#d8b4fe"
+                      fontSize="8"
+                      fontFamily="monospace"
+                      textAnchor="middle"
+                    >
+                      CAPWAP DTLS
+                    </text>
+                  </g>
+                ))
+              )}
+
+              {/* Wireless Client Association & RSSI/SNR Vectors */}
+              {clientNodes.map((cl) => {
+                if (apNodes.length === 0) return null;
+                const cx = cl.x ?? 300;
+                const cy = cl.y ?? 320;
+                const nearest = apNodes.reduce((best, cur) => {
+                  const dCur = Math.hypot((cur.x ?? 0) - cx, (cur.y ?? 0) - cy);
+                  const dBest = Math.hypot((best.x ?? 0) - cx, (best.y ?? 0) - cy);
+                  return dCur < dBest ? cur : best;
+                }, apNodes[0]);
+                return (
+                  <g key={`sta-${cl.id}`}>
+                    <line
+                      x1={cx}
+                      y1={cy}
+                      x2={nearest.x ?? 280}
+                      y2={nearest.y ?? 200}
+                      stroke="#2dd4bf"
+                      strokeWidth="1.3"
+                      strokeDasharray="2,3"
+                    />
+                    <text x={cx} y={cy + 34} fill="#99f6e4" fontSize="8" textAnchor="middle" fontFamily="monospace">
+                      STA • RSSI -53dBm / SNR 30dB
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          );
+        })()}
+
+                {/* CLI-R9 High Availability & Resiliency View */}
+        {activeLayer === "ha" && (() => {
+          const gwNodes = visibleNodes.filter((n) => {
+            const r = (n.role || "").toLowerCase();
+            return r.includes("router") || r.includes("l3") || r.includes("9300") || r.includes("isp");
+          });
+          return (
+            <g className="pointer-events-none">
+              {gwNodes.map((gw, idx) => {
+                const gx = gw.x ?? 260 + idx * 220;
+                const gy = gw.y ?? 180;
+                const isPrimary = idx % 2 === 0;
+                const roleTag = isPrimary
+                  ? "HSRP ACTIVE • VRRP MASTER • GLBP AVG"
+                  : "HSRP STANDBY • VRRP BACKUP • GLBP AVF";
+                return (
+                  <g key={`ha-node-${gw.id}`}>
+                    <circle
+                      cx={gx}
+                      cy={gy}
+                      r="54"
+                      fill={isPrimary ? "#10b981" : "#38bdf8"}
+                      fillOpacity="0.10"
+                      stroke={isPrimary ? "#10b981" : "#38bdf8"}
+                      strokeWidth="1.4"
+                      strokeDasharray={isPrimary ? undefined : "4,3"}
+                    />
+                    <rect x={gx - 92} y={gy - 56} width="184" height="16" rx="4" fill="#020617" fillOpacity="0.92" stroke={isPrimary ? "#10b981" : "#38bdf8"} strokeOpacity="0.6" />
+                    <text x={gx} y={gy - 45} fill={isPrimary ? "#34d399" : "#7dd3fc"} fontSize="7.5" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
+                      {roleTag}
+                    </text>
+                    <text x={gx} y={gy + 62} fill="#fbbf24" fontSize="7.5" textAnchor="middle" fontFamily="monospace">
+                      TRACK 1 (IP SLA): UP • AUTO-FAILOVER
+                    </text>
+                  </g>
+                );
+              })}
+              {gwNodes.slice(0, -1).map((a, i) => {
+                const b = gwNodes[i + 1];
+                return (
+                  <g key={`ha-peer-${a.id}-${b.id}`}>
+                    <line
+                      x1={a.x ?? 260}
+                      y1={a.y ?? 180}
+                      x2={b.x ?? 480}
+                      y2={b.y ?? 180}
+                      stroke="#f59e0b"
+                      strokeWidth="2"
+                      strokeDasharray="6,4"
+                    />
+                    <text
+                      x={((a.x ?? 260) + (b.x ?? 480)) / 2}
+                      y={((a.y ?? 180) + (b.y ?? 180)) / 2 - 8}
+                      fill="#fcd34d"
+                      fontSize="8"
+                      fontWeight="bold"
+                      textAnchor="middle"
+                      fontFamily="monospace"
+                    >
+                      FHRP HEARTBEAT / FAILOVER PATH
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          );
+        })()}
+
+                {/* CLI-R10 Enterprise, WAN, Data Center, Cloud & DR Views */}
+        {(activeLayer === "enterprise" || activeLayer === "wan" || activeLayer === "datacenter" || activeLayer === "cloud" || activeLayer === "dr") && (() => {
+          const bannerMap: Record<string, { title: string; subtitle: string; color: string }> = {
+            enterprise: {
+              title: "ENTERPRISE ARCHITECTURE VIEW • MULTI-CAMPUS CORE / DISTRIBUTION / ACCESS",
+              subtitle: "Scalability • Modularity • Hierarchical Redundancy • Zero-Trust Segmentation",
+              color: "#38bdf8",
+            },
+            wan: {
+              title: "GLOBAL WAN / MPLS / SD-WAN VIEW • HYBRID MESH & DUAL-ISP TRANSPORT",
+              subtitle: "vManage / vBond / vSmart Control Plane • MPLS L3VPN VRFs • App-Aware SLA Pathing",
+              color: "#a855f7",
+            },
+            datacenter: {
+              title: "DATA CENTER FABRIC VIEW • NON-BLOCKING SPINE-LEAF & STORAGE SAN",
+              subtitle: "ECMP Clos Fabric • Web/App/DB Server Farms • FC / NVMe-oF Storage Network",
+              color: "#10b981",
+            },
+            cloud: {
+              title: "HYBRID CLOUD & INTERNET EDGE VIEW • MULTI-REGION TRANSIT GATEWAY",
+              subtitle: "Direct Connect / IPSec Tunneling • Cloud Edge Peering • Perimeter NGFW Inspection",
+              color: "#06b6d4",
+            },
+            dr: {
+              title: "DISASTER RECOVERY & CONTINUITY VIEW • ACTIVE-ACTIVE SITE FAILOVER",
+              subtitle: "Automated Site/DC/WAN Failover • RPO/RTO Verification • Cross-Region Replication",
+              color: "#f59e0b",
+            },
+          };
+          const meta = bannerMap[activeLayer];
+          return (
+            <g className="pointer-events-none">
+              <rect x="20" y="16" width="540" height="36" rx="6" fill="#020617" fillOpacity="0.92" stroke={meta.color} strokeOpacity="0.65" />
+              <text x="32" y="31" fill={meta.color} fontSize="9.5" fontWeight="bold" fontFamily="monospace">
+                {meta.title}
+              </text>
+              <text x="32" y="44" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+                {meta.subtitle}
+              </text>
+            </g>
+          );
+        })()}
+
+                {/* CLI-R11 SOC, Threat, Attack Path, Defensive & Incident Timeline Views */}
+        {(activeLayer === "soc" || activeLayer === "threat" || activeLayer === "attack_path" || activeLayer === "defensive" || activeLayer === "incident_timeline") && (() => {
+          const socMeta: Record<string, { title: string; subtitle: string; color: string }> = {
+            soc: {
+              title: "SOC OPERATIONS VIEW • SIEM TELEMETRY, AAA/RADIUS/TACACS & ALERT TRIAGE",
+              subtitle: "Threat Level: GUARDED • Real-Time Event Correlation • MTTD / MTTR Tracking",
+              color: "#ef4444",
+            },
+            threat: {
+              title: "THREAT DETECTION VIEW • BRUTE FORCE, ARP SPOOF, ROGUE DHCP & BPDU SIGNATURES",
+              subtitle: "Active L2/L3 Anomaly Sensors • Reconnaissance & Credential Attack Indicators",
+              color: "#f97316",
+            },
+            attack_path: {
+              title: "ATTACK PATH RECONSTRUCTION VIEW • LATERAL MOVEMENT & KILL-CHAIN VECTORS",
+              subtitle: "Perimeter Ingress -> VLAN Hopping / Credential Pivot -> Containment Chokepoints",
+              color: "#e11d48",
+            },
+            defensive: {
+              title: "DEFENSIVE CONTROLS VIEW • DHCP SNOOPING, DAI, PORT SECURITY & NGFW ZONES",
+              subtitle: "Zero-Trust Microsegmentation • 802.1X Enforcement • Protected Trunk Uplinks",
+              color: "#10b981",
+            },
+            incident_timeline: {
+              title: "INCIDENT TIMELINE & FORENSICS VIEW • PICERL LIFECYCLE & CHAIN OF CUSTODY",
+              subtitle: "Identify -> Contain -> Eradicate -> Recover -> Lessons Learned • PCAP Evidence Sealed",
+              color: "#8b5cf6",
+            },
+          };
+          const m = socMeta[activeLayer];
+          return (
+            <g className="pointer-events-none">
+              <rect x="20" y="16" width="560" height="36" rx="6" fill="#020617" fillOpacity="0.93" stroke={m.color} strokeOpacity="0.7" />
+              <text x="32" y="31" fill={m.color} fontSize="9.5" fontWeight="bold" fontFamily="monospace">
+                {m.title}
+              </text>
+              <text x="32" y="44" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+                {m.subtitle}
+              </text>
+            </g>
+          );
+        })()}
+
+                {/* CLI-R12 Operations, Collaboration, Change, Audit & Incident Views */}
+        {(activeLayer === "operations" || activeLayer === "collaboration" || activeLayer === "change" || activeLayer === "audit" || activeLayer === "incident") && (() => {
+          const opsMeta: Record<string, { title: string; subtitle: string; color: string }> = {
+            operations: {
+              title: "NOC ENTERPRISE OPERATIONS VIEW • MULTI-TEAM HEALTH, SLA & EXECUTIVE METRICS",
+              subtitle: "Network Team • Security Team • Wireless Team • SOC Team • Management Command",
+              color: "#0ea5e9",
+            },
+            collaboration: {
+              title: "REAL-TIME MULTI-USER COLLABORATION VIEW • LIVE CURSORS, LOCKS & PRESENCE",
+              subtitle: "Role-Based Access Control • Device Reservations • Instructor Live Observation",
+              color: "#14b8a6",
+            },
+            change: {
+              title: "ITIL CHANGE MANAGEMENT VIEW • APPROVALS, WINDOWS & ROLLBACK PLANS",
+              subtitle: "Risk-Assessed Maintenance Windows • Peer Review Gateways • Verified Snapshots",
+              color: "#f59e0b",
+            },
+            audit: {
+              title: "IMMUTABLE AUDIT TRAIL VIEW • WHO / WHAT / WHEN / WHY & APPROVAL CHAIN",
+              subtitle: "Full Configuration Attribution • Rollback History • Compliance Governance",
+              color: "#6366f1",
+            },
+            incident: {
+              title: "CROSS-TEAM INCIDENT COORDINATION VIEW • RED VS BLUE & CRISIS RESPONSE",
+              subtitle: "Synchronized Containment • Executive Escalation • Service Restoration Workflow",
+              color: "#f43f5e",
+            },
+          };
+          const m = opsMeta[activeLayer];
+          return (
+            <g className="pointer-events-none">
+              <rect x="20" y="16" width="570" height="36" rx="6" fill="#020617" fillOpacity="0.93" stroke={m.color} strokeOpacity="0.7" />
+              <text x="32" y="31" fill={m.color} fontSize="9.5" fontWeight="bold" fontFamily="monospace">
+                {m.title}
+              </text>
+              <text x="32" y="44" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+                {m.subtitle}
+              </text>
+            </g>
+          );
+        })()}
+
+                {/* CLI-R13 Certification Exam & Lab Assessment View */}
+        {activeLayer === "certification" && (
+          <g className="pointer-events-none">
+            <rect x="20" y="16" width="585" height="36" rx="6" fill="#020617" fillOpacity="0.93" stroke="#eab308" strokeOpacity="0.75" />
+            <text x="32" y="31" fill="#eab308" fontSize="9.5" fontWeight="bold" fontFamily="monospace">
+              CERTIFICATION EXAM &amp; LAB ASSESSMENT VIEW • CCNA / CCNP / SECURITY / DEVNET / SOC
+            </text>
+            <text x="32" y="44" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+              Live Proctored Lab Grading • Blueprint Domain Scoring • Evidence-Based Readiness Engine
+            </text>
+          </g>
+        )}
+
+                {/* CLI-R14 Academic Integrity & Exam Fairness View */}
+        {activeLayer === "integrity" && (
+          <g className="pointer-events-none">
+            <rect x="20" y="16" width="595" height="36" rx="6" fill="#020617" fillOpacity="0.93" stroke="#10b981" strokeOpacity="0.75" />
+            <text x="32" y="31" fill="#10b981" fontSize="9.5" fontWeight="bold" fontFamily="monospace">
+              ACADEMIC INTEGRITY &amp; FAIRNESS VIEW • RANDOMIZED LABS, ANTI-CHEAT &amp; EXPLAINABILITY
+            </text>
+            <text x="32" y="44" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+              Seeded Subnet/VLAN Variants • Focus Telemetry • Multi-Proctor Quorum • Bias Audits &amp; Appeals
+            </text>
+          </g>
+        )}
+
+                {/* CLI-R14 Digital Twin, Migration, Risk, Capacity & Timeline Views */}
+        {(activeLayer === "digital_twin" || activeLayer === "migration" || activeLayer === "risk" || activeLayer === "capacity" || activeLayer === "timeline") && (() => {
+          const twinMeta: Record<string, { title: string; subtitle: string; color: string }> = {
+            digital_twin: {
+              title: "ENTERPRISE DIGITAL TWIN VIEW • LIVE 6-DOMAIN PRODUCTION STATE MIRROR",
+              subtitle: "Routing • Switching • Wireless • Security • Automation • Operational Telemetry",
+              color: "#06b6d4",
+            },
+            migration: {
+              title: "MIGRATION LAB VIEW • HITLESS CUTOVER, PRE/POST CHECKS & ROLLBACK",
+              subtitle: "Core • Distribution • Wireless • NGFW Security • Dual-ISP WAN Migrations",
+              color: "#3b82f6",
+            },
+            risk: {
+              title: "CHANGE IMPACT & RISK ENGINE VIEW • BLAST RADIUS & SLA PREDICTION",
+              subtitle: "Affected Devices & Users • Convergence Latency • Pre-Deployment Verification",
+              color: "#f97316",
+            },
+            capacity: {
+              title: "CAPACITY PLANNING & PERFORMANCE VIEW • BANDWIDTH & GROWTH FORECAST",
+              subtitle: "Link Saturation Modeling • Client & Wireless Density • Multi-Year Headroom",
+              color: "#22c55e",
+            },
+            timeline: {
+              title: "ENTERPRISE ARCHITECTURE TIMELINE VIEW • HISTORICAL -> CURRENT -> FUTURE",
+              subtitle: "Baseline Archive • Active Mirrored Twin • Validated Rollout • Cloud Mesh Roadmap",
+              color: "#a855f7",
+            },
+          };
+          const m = twinMeta[activeLayer];
+          return (
+            <g className="pointer-events-none">
+              <rect x="20" y="16" width="585" height="36" rx="6" fill="#020617" fillOpacity="0.93" stroke={m.color} strokeOpacity="0.75" />
+              <text x="32" y="31" fill={m.color} fontSize="9.5" fontWeight="bold" fontFamily="monospace">
+                {m.title}
+              </text>
+              <text x="32" y="44" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+                {m.subtitle}
+              </text>
+            </g>
+          );
+        })()}
+
+                {/* CLI-R15 Global Ecosystem & Hybrid Multi-Cloud Views */}
+        {(activeLayer === "global_ecosystem" || activeLayer === "multicloud") && (() => {
+          const ecoMeta: Record<string, { title: string; subtitle: string; color: string }> = {
+            global_ecosystem: {
+              title: "GLOBAL ENTERPRISE ECOSYSTEM VIEW • 6 REGIONS, MULTI-TENANT & FEDERATED TWINS",
+              subtitle: "US • EU • Africa • Asia • Middle East • South America | Global NOC/SOC | Marketplace & APIs",
+              color: "#38bdf8",
+            },
+            multicloud: {
+              title: "HYBRID & MULTI-CLOUD ARCHITECTURE VIEW • ON-PREM, PRIVATE & PUBLIC CLOUD MESH",
+              subtitle: "IaaS • PaaS • SaaS • SASE Security • Intercontinental Submarine & Anycast WAN Links",
+              color: "#818cf8",
+            },
+          };
+          const m = ecoMeta[activeLayer];
+          return (
+            <g className="pointer-events-none">
+              <rect x="20" y="16" width="600" height="36" rx="6" fill="#020617" fillOpacity="0.93" stroke={m.color} strokeOpacity="0.75" />
+              <text x="32" y="31" fill={m.color} fontSize="9.5" fontWeight="bold" fontFamily="monospace">
+                {m.title}
+              </text>
+              <text x="32" y="44" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+                {m.subtitle}
+              </text>
+            </g>
+          );
+        })()}
+
+                {/* CLI-S1 Privacy, Trust & Tenant Isolation View */}
+        {activeLayer === "privacy_trust" && (
+          <g className="pointer-events-none">
+            <rect x="20" y="16" width="605" height="36" rx="6" fill="#020617" fillOpacity="0.93" stroke="#14b8a6" strokeOpacity="0.8" />
+            <text x="32" y="31" fill="#14b8a6" fontSize="9.5" fontWeight="bold" fontFamily="monospace">
+              PRIVACY, TRUST &amp; TENANT ISOLATION VIEW • KMS VAULT SEGREGATION &amp; ZERO-TRUST RBAC/ABAC
+            </text>
+            <text x="32" y="44" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+              8 Segregated Data Domains • Exam &amp; Analytics Privacy • Export Watermarking &amp; Forensic Chains
+            </text>
+          </g>
+        )}
+
+                {/* CLI-S2 Disaster Recovery, Business Continuity & Resilience View */}
+        {activeLayer === "resilience_dr" && (
+          <g className="pointer-events-none">
+            <rect x="20" y="16" width="615" height="36" rx="6" fill="#020617" fillOpacity="0.93" stroke="#f59e0b" strokeOpacity="0.85" />
+            <text x="32" y="31" fill="#f59e0b" fontSize="9.5" fontWeight="bold" fontFamily="monospace">
+              DISASTER RECOVERY &amp; BUSINESS CONTINUITY VIEW • MULTI-REGION QUORUM &amp; ZERO-RPO VAULTS
+            </text>
+            <text x="32" y="44" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+              Primary • Secondary • Recovery • Failover | Chaos Self-Healing | Tenant-Isolated Recovery
+            </text>
+          </g>
+        )}
+
+                {/* CLI-S3 Planet-Scale Performance, Capacity & Auto-Scaling View */}
+        {activeLayer === "hyper_scale" && (
+          <g className="pointer-events-none">
+            <rect x="20" y="16" width="625" height="36" rx="6" fill="#020617" fillOpacity="0.93" stroke="#ec4899" strokeOpacity="0.85" />
+            <text x="32" y="31" fill="#ec4899" fontSize="9.5" fontWeight="bold" fontFamily="monospace">
+              PLANET-SCALE PERFORMANCE &amp; AUTO-SCALING VIEW • 100K USERS &amp; 10K-DEVICE TWINS
+            </text>
+            <text x="32" y="44" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+              Geo-Aware Anycast Routing • Predictive HPA/KEDA Workers • Sub-Second OLAP Telemetry
+            </text>
+          </g>
+        )}
+
+                {/* CLI-S4 GRC Workspace Views: Governance, Risk, Compliance, Audit & Policy */}
+        {(activeLayer === "grc_governance" || activeLayer === "grc_risk" || activeLayer === "grc_compliance" || activeLayer === "grc_audit" || activeLayer === "grc_policy") && (() => {
+          const grcMeta: Record<string, { title: string; subtitle: string; color: string }> = {
+            grc_governance: {
+              title: "GRC GOVERNANCE VIEW • APPROVAL CHAINS, DELEGATED AUTHORITY & AI OVERSIGHT",
+              subtitle: "Change, Lab, Exam & Content Governance • Enterprise Maturity Level 5",
+              color: "#eab308",
+            },
+            grc_risk: {
+              title: "GRC RISK VIEW • OPERATIONAL, EXAM, SECURITY, PRIVACY & TENANT ERM",
+              subtitle: "Residual Risk Register • Escalation Workflows & Executive Risk Telemetry",
+              color: "#ef4444",
+            },
+            grc_compliance: {
+              title: "GRC COMPLIANCE VIEW • ACADEMIC, ENTERPRISE, CERTIFICATION & DATA GOVERNANCE",
+              subtitle: "Continuous Control Verification • Tenant Compliance Frameworks",
+              color: "#22c55e",
+            },
+            grc_audit: {
+              title: "GRC AUDIT VIEW • INTERNAL, EXTERNAL, ACADEMIC & CERTIFICATION AUDITS",
+              subtitle: "Access Reviews • Cryptographic Forensic Decision & Certification History",
+              color: "#06b6d4",
+            },
+            grc_policy: {
+              title: "GRC POLICY VIEW • ROLE, TENANT & ORGANIZATION POLICY ENFORCEMENT",
+              subtitle: "Students • Instructors • Admins • SOC Teams • Architects • Tenants • Orgs",
+              color: "#a855f7",
+            },
+          };
+          const m = grcMeta[activeLayer];
+          return (
+            <g className="pointer-events-none">
+              <rect x="20" y="16" width="625" height="36" rx="6" fill="#020617" fillOpacity="0.93" stroke={m.color} strokeOpacity="0.85" />
+              <text x="32" y="31" fill={m.color} fontSize="9.5" fontWeight="bold" fontFamily="monospace">
+                {m.title}
+              </text>
+              <text x="32" y="44" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+                {m.subtitle}
+              </text>
+            </g>
+          );
+        })()}
+
+                {/* CLI-S5 Global Operations Center (GOC) & Service Dependency Map Views */}
+        {(activeLayer === "goc_overview" || activeLayer === "goc_service_map") && (() => {
+          const gocMeta: Record<string, { title: string; subtitle: string; color: string }> = {
+            goc_overview: {
+              title: "GLOBAL OPERATIONS CENTER (GOC) • SINGLE PANE OF GLASS TELEMETRY",
+              subtitle: "7 Health Domains • 7 Executive/Ops/SOC Dashboards • Predictive Forecasting & Incident Command",
+              color: "#0ea5e9",
+            },
+            goc_service_map: {
+              title: "GOC SERVICE DEPENDENCY & FAILURE DOMAIN MAP • CROSS-REGION TOPOLOGY",
+              subtitle: "Tier-0 Core IOS • Exam Engine • Digital Twin Simulator • Multi-Region Dependencies",
+              color: "#10b981",
+            },
+          };
+          const m = gocMeta[activeLayer];
+          return (
+            <g className="pointer-events-none">
+              <rect x="20" y="16" width="635" height="36" rx="6" fill="#020617" fillOpacity="0.93" stroke={m.color} strokeOpacity="0.85" />
+              <text x="32" y="31" fill={m.color} fontSize="9.5" fontWeight="bold" fontFamily="monospace">
+                {m.title}
+              </text>
+              <text x="32" y="44" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+                {m.subtitle}
+              </text>
+            </g>
+          );
+        })()}
+
+                {/* CLI-S6 AI Mentor, AI Architect & Learning Digital Twin View */}
+        {activeLayer === "ai_intelligence" && (
+          <g className="pointer-events-none">
+            <rect x="20" y="16" width="640" height="36" rx="6" fill="#020617" fillOpacity="0.93" stroke="#8b5cf6" strokeOpacity="0.85" />
+            <text x="32" y="31" fill="#8b5cf6" fontSize="9.5" fontWeight="bold" fontFamily="monospace">
+              AI MENTOR, ARCHITECT &amp; LEARNING DIGITAL TWIN VIEW • SOCRATIC COACHING &amp; DESIGN REVIEW
+            </text>
+            <text x="32" y="44" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+              CCNA/CCNP/CCIE Coaches • Dynamic Lab &amp; Scenario Synthesis • Adaptive Mastery Engine
+            </text>
+          </g>
+        )}
 
         {/* Links & Cabling */}
         {links.map((lk, i) => {

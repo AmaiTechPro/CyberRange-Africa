@@ -176,6 +176,22 @@ async def lifespan(app: FastAPI):
             await seed_domain_2_section_1(academy_db)
             from app.academy.seeds.seed_d2_s2 import seed_domain_2_section_2
             await seed_domain_2_section_2(academy_db)
+            from app.academy.seeds.seed_d2_s3 import seed_domain_2_section_3
+            await seed_domain_2_section_3(academy_db)
+            from app.academy.seeds.seed_d2_s4 import seed_domain_2_section_4
+            await seed_domain_2_section_4(academy_db)
+            from app.academy.seeds.seed_d2_s5 import seed_domain_2_section_5
+            await seed_domain_2_section_5(academy_db)
+            from app.academy.seeds.seed_d2_s6 import seed_domain_2_section_6
+            await seed_domain_2_section_6(academy_db)
+            from app.academy.seeds.seed_d2_s7 import seed_domain_2_section_7
+            await seed_domain_2_section_7(academy_db)
+            from app.academy.seeds.seed_d2_s8 import seed_domain_2_section_8
+            await seed_domain_2_section_8(academy_db)
+            from app.academy.seeds.seed_d2_s9 import seed_domain_2_section_9
+            await seed_domain_2_section_9(academy_db)
+            from app.academy.seeds.seed_d2_s10 import seed_domain_2_section_10
+            await seed_domain_2_section_10(academy_db)
     except Exception as exc:
         print(f"[Academy Startup Seed Warning] {exc}")
     reaper_task = asyncio.create_task(container_reaper_loop())

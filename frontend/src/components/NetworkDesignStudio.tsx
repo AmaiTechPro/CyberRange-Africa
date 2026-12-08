@@ -1151,7 +1151,7 @@ export function NetworkDesignStudio() {
           {/* Layer Switcher & Canvas Tools */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <div className="flex flex-wrap gap-1 font-mono">
-              {(["physical", "logical", "routing", "vlan", "wireless", "security"] as TopologyLayer[]).map((layer) => (
+              {(["physical", "logical", "routing", "vlan", "wireless", "security", "ha", "enterprise", "wan", "datacenter", "cloud", "dr", "soc", "threat", "attack_path", "defensive", "incident_timeline", "operations", "collaboration", "change", "audit", "incident", "certification", "integrity", "digital_twin", "migration", "risk", "capacity", "timeline", "global_ecosystem", "multicloud", "privacy_trust", "resilience_dr", "hyper_scale", "grc_governance", "grc_risk", "grc_compliance", "grc_audit", "grc_policy", "goc_overview", "goc_service_map", "ai_intelligence"] as TopologyLayer[]).map((layer) => (
                 <button
                   key={layer}
                   type="button"
