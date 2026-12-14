@@ -123,6 +123,32 @@ function NavbarContent() {
       });
   }, [pathname, isPublicPage, isClaimPage, router]);
 
+  useEffect(() => {
+    if (!user || user.role === "admin" || user.role === "instructor") {
+      setPlanAlert(null);
+      return;
+    }
+    api
+      .get("/billing/plans")
+      .then((res) => {
+        const ent = res.data?.entitlement;
+        if (!ent || ent.is_unlimited || !ent.quota_minutes) {
+          setPlanAlert(null);
+          return;
+        }
+        const ratio = Number(ent.remaining_minutes || 0) / Math.max(1, Number(ent.quota_minutes));
+        if (ratio <= 0.2) {
+          setPlanAlert({
+            tierName: ent.tier_name || "Explorer",
+            exhausted: Number(ent.remaining_minutes || 0) <= 0,
+          });
+        } else {
+          setPlanAlert(null);
+        }
+      })
+      .catch(() => {});
+  }, [user, pathname]);
+
   if (isPublicPage) return null;
 
   const role = (user?.role || "").toLowerCase();
@@ -160,32 +186,6 @@ function NavbarContent() {
       setActivating(false);
     }
   };
-
-  useEffect(() => {
-    if (!user || user.role === "admin" || user.role === "instructor") {
-      setPlanAlert(null);
-      return;
-    }
-    api
-      .get("/billing/plans")
-      .then((res) => {
-        const ent = res.data?.entitlement;
-        if (!ent || ent.is_unlimited || !ent.quota_minutes) {
-          setPlanAlert(null);
-          return;
-        }
-        const ratio = Number(ent.remaining_minutes || 0) / Math.max(1, Number(ent.quota_minutes));
-        if (ratio <= 0.2) {
-          setPlanAlert({
-            tierName: ent.tier_name || "Explorer",
-            exhausted: Number(ent.remaining_minutes || 0) <= 0,
-          });
-        } else {
-          setPlanAlert(null);
-        }
-      })
-      .catch(() => {});
-  }, [user, pathname]);
 
   const initials = (user?.full_name || "U")
     .split(" ")
