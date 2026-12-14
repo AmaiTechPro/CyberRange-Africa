@@ -65,6 +65,7 @@ function PricingContent() {
   const [appliedVoucher, setAppliedVoucher] = useState<any>(null);
   const [promoError, setPromoError] = useState<string | null>(null);
   const [validatingPromo, setValidatingPromo] = useState<boolean>(false);
+  const [cardPromoOpen, setCardPromoOpen] = useState<string | null>(null);
 
   const handleApplyPromo = async (targetPlanCode = "pro_monthly") => {
     const clean = promoCode.trim().toUpperCase();
@@ -236,35 +237,33 @@ function PricingContent() {
         </div>
       )}
 
-      {/* Authenticated Student Compute Meter */}
+      {/* Authenticated Learning Entitlement Status */}
       {entitlement && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-6">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-              <Cpu className="w-5 h-5" />
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+              <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-xs text-slate-400 uppercase font-semibold">Active Plan &amp; Monthly Lab Compute</div>
-              <div className="text-lg font-bold text-white">{entitlement.tier_name}</div>
+              <div className="text-[11px] text-slate-400 uppercase font-bold tracking-wider">
+                Active Learning Entitlement
+              </div>
+              <div className="text-base font-extrabold text-white">{entitlement.tier_name}</div>
             </div>
           </div>
 
-          <div className="flex items-center gap-6 text-sm">
+          <div className="flex flex-wrap items-center gap-6 text-xs">
             <div>
-              <div className="text-xs text-slate-400">Used This Month</div>
-              <div className="font-mono font-bold text-amber-400">{entitlement.used_minutes} mins</div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-400">Monthly Allowance</div>
-              <div className="font-mono font-bold text-emerald-400">
-                {entitlement.is_unlimited ? "Unlimited (Staff)" : `${entitlement.quota_minutes} mins`}
+              <div className="text-slate-400">Access Scope</div>
+              <div className="font-bold text-emerald-400">
+                {entitlement.effective_tier === "explorer"
+                  ? "Introductory Modules & Sandbox Preview"
+                  : "Full Curriculum, Guided Labs & Official Certificates"}
               </div>
             </div>
             <div>
-              <div className="text-xs text-slate-400">Remaining</div>
-              <div className="font-mono font-bold text-white">
-                {entitlement.is_unlimited ? "∞" : `${entitlement.remaining_minutes} mins`}
-              </div>
+              <div className="text-slate-400">Status</div>
+              <div className="font-bold text-white">Active</div>
             </div>
           </div>
         </div>
@@ -447,24 +446,68 @@ function PricingContent() {
                   </Link>
                 )
               ) : (
-                <button
-                  onClick={() => handleCheckout(p.code)}
-                  disabled={processingCode === p.code}
-                  className={`w-full py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                    isPopular
-                      ? "bg-emerald-500 hover:bg-emerald-400 text-slate-950"
-                      : "bg-slate-800 hover:bg-slate-700 text-white border border-slate-700"
-                  }`}
-                >
-                  {p.code === "cert_unlock" ? <Award className="w-4 h-4" /> : <ShieldCheck className="w-4 h-4" />}
-                  {processingCode === p.code
-                    ? "Initializing Checkout..."
-                    : !entitlement
-                    ? `Get Started with ${p.name.split("(")[0].trim()}`
-                    : isCurrent
-                    ? "Extend / Renew Plan"
-                    : `Select ${p.name.split("(")[0].trim()}`}
-                </button>
+                <div className="space-y-2.5">
+                  {cardPromoOpen === p.code ? (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={promoCode}
+                        onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                        placeholder="PROMO CODE"
+                        className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] font-mono text-white uppercase"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleApplyPromo(p.code)}
+                        disabled={validatingPromo}
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-bold shrink-0"
+                      >
+                        {validatingPromo ? "..." : "Apply"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCardPromoOpen(null)}
+                        className="px-2 py-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white text-[11px]"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setCardPromoOpen(p.code)}
+                        className="text-emerald-400 hover:text-emerald-300 font-semibold underline underline-offset-2"
+                      >
+                        {scopeMatches ? `✓ ${appliedVoucher.code} applied` : "Apply promo code"}
+                      </button>
+                      {scopeMatches && (
+                        <span className="text-emerald-300 font-bold">{appliedVoucher.discount_label}</span>
+                      )}
+                    </div>
+                  )}
+
+                  <button
+                    onClick={() => handleCheckout(p.code)}
+                    disabled={processingCode === p.code}
+                    className={`w-full py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                      isPopular
+                        ? "bg-emerald-500 hover:bg-emerald-400 text-slate-950"
+                        : "bg-slate-800 hover:bg-slate-700 text-white border border-slate-700"
+                    }`}
+                  >
+                    {p.code === "cert_unlock" ? <Award className="w-4 h-4" /> : <ShieldCheck className="w-4 h-4" />}
+                    {processingCode === p.code
+                      ? "Initializing Checkout..."
+                      : scopeMatches
+                      ? `Continue (${priceLabel})`
+                      : !entitlement
+                      ? `Get Started with ${p.name.split("(")[0].trim()}`
+                      : isCurrent
+                      ? "Extend / Renew Plan"
+                      : `Select ${p.name.split("(")[0].trim()}`}
+                  </button>
+                </div>
               )}
             </div>
           );
