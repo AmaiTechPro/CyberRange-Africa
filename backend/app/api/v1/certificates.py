@@ -65,8 +65,9 @@ async def resolve_instructor_for_user(
     return DEFAULT_LEAD_INSTRUCTOR_NAME, DEFAULT_LEAD_INSTRUCTOR_ROLE
 
 
-def serialize_certificate(cert: Certificate) -> dict:
-    unlocked = bool(getattr(cert, "is_unlocked", False))
+def serialize_certificate(cert: Certificate, email_verified: bool = True) -> dict:
+    raw_unlocked = bool(getattr(cert, "is_unlocked", False))
+    unlocked = raw_unlocked and bool(email_verified)
     masked_num = cert.certificate_number if unlocked else f"{cert.certificate_number[:9]}••••••••"
     return {
         "id": str(cert.id),
@@ -84,7 +85,8 @@ def serialize_certificate(cert: Certificate) -> dict:
         "issuer_name": cert.issuer_name,
         "issuer_role": cert.issuer_role,
         "academy_name": cert.academy_name,
-        "is_unlocked": bool(getattr(cert, "is_unlocked", False)),
+        "is_unlocked": unlocked,
+        "requires_email_verification": not bool(email_verified),
         "issued_at": cert.issued_at.isoformat() if cert.issued_at else None,
     }
 
@@ -161,7 +163,8 @@ async def list_my_certificates(
         .where(Certificate.user_id == user.id)
         .order_by(Certificate.issued_at.desc())
     )
-    return [serialize_certificate(c) for c in res.scalars().all()]
+    is_verified = bool(getattr(user, "email_verified", False))
+    return [serialize_certificate(c, email_verified=is_verified) for c in res.scalars().all()]
 
 
 @router.get("/verify/{certificate_number}")
@@ -176,14 +179,16 @@ async def verify_certificate_public(
     cert = res.scalar_one_or_none()
     if not cert:
         raise HTTPException(status_code=404, detail="Certificate ID not found in registry")
-    if not bool(getattr(cert, "is_unlocked", False)):
+    owner = (await db.execute(select(User).where(User.id == cert.user_id))).scalar_one_or_none()
+    owner_verified = bool(getattr(owner, "email_verified", False)) if owner else False
+    if not bool(getattr(cert, "is_unlocked", False)) or not owner_verified:
         raise HTTPException(
             status_code=403,
-            detail="Credential pending official issuance — unlock required for public registry verification",
+            detail="Credential pending official issuance — verified email and unlock required for public registry verification",
         )
     return {
         "valid": True,
-        "certificate": serialize_certificate(cert),
+        "certificate": serialize_certificate(cert, email_verified=True),
     }
 
 
@@ -197,7 +202,8 @@ async def get_student_transcript(
         .where(Certificate.user_id == user.id)
         .order_by(Certificate.issued_at.asc())
     )
-    certs = [serialize_certificate(c) for c in certs_res.scalars().all()]
+    is_verified = bool(getattr(user, "email_verified", False))
+    certs = [serialize_certificate(c, email_verified=is_verified) for c in certs_res.scalars().all()]
 
     sess_res = await db.execute(
         select(LabSession, LabTemplate)
@@ -236,6 +242,7 @@ async def get_student_transcript(
             "country": user.country,
             "role": user.role.value,
             "plan_tier": getattr(user, "plan_tier", "explorer"),
+            "email_verified": is_verified,
             "xp_points": user.xp_points,
         },
         "academy": {

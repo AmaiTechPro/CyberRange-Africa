@@ -113,6 +113,19 @@ async def lifespan(app: FastAPI):
         await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_compute_minutes INTEGER NOT NULL DEFAULT 0"))
         await conn.execute(text("ALTER TABLE certificates ADD COLUMN IF NOT EXISTS is_unlocked BOOLEAN NOT NULL DEFAULT FALSE"))
         await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 1"))
+        await conn.execute(text("""
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_name = 'users' AND column_name = 'email_verified'
+                ) THEN
+                    ALTER TABLE users ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT FALSE;
+                    ALTER TABLE users ADD COLUMN email_verified_at TIMESTAMP;
+                    UPDATE users SET email_verified = TRUE, email_verified_at = NOW();
+                END IF;
+            END $$;
+        """))
 
     async with AsyncSessionLocal() as track_db:
         existing_track = (await track_db.execute(select(AcademicTrack))).scalars().first()

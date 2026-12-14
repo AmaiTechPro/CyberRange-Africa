@@ -33,6 +33,9 @@ function ProfileHubContent() {
   const [country, setCountry] = useState("Kenya");
   const [role, setRole] = useState("STUDENT");
   const [xp, setXp] = useState(0);
+  const [emailVerified, setEmailVerified] = useState<boolean>(true);
+  const [sendingVerify, setSendingVerify] = useState(false);
+  const [verifyFeedback, setVerifyFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -57,6 +60,7 @@ function ProfileHubContent() {
       setCountry(res.data.country || "Kenya");
       setRole(res.data.role || "STUDENT");
       setXp(res.data.xp_points ?? 0);
+      setEmailVerified(Boolean(res.data.email_verified));
     });
     api
       .get("/certificates/transcript")
@@ -71,6 +75,22 @@ function ProfileHubContent() {
   const switchTab = (tab: TabKey) => {
     setActiveTab(tab);
     router.replace(`/profile?tab=${tab}`);
+  };
+
+  const handleSendVerification = async () => {
+    setSendingVerify(true);
+    setVerifyFeedback(null);
+    try {
+      const res = await api.post("/auth/resend-verification");
+      setVerifyFeedback({ type: "ok", text: res.data?.message || "Verification link sent to your email." });
+    } catch (err: any) {
+      setVerifyFeedback({
+        type: "err",
+        text: err?.response?.data?.detail || "Unable to send verification link right now.",
+      });
+    } finally {
+      setSendingVerify(false);
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {

@@ -39,6 +39,8 @@ class User(Base):
     role = Column(Enum(UserRole), default=UserRole.STUDENT, nullable=False)
     country = Column(String(100), default="Global")
     is_active = Column(Boolean, default=True, nullable=False)
+    email_verified = Column(Boolean, default=False, nullable=False)
+    email_verified_at = Column(DateTime, nullable=True)
     instructor_status = Column(String(32), default="none", nullable=False)
     instructor_bio = Column(Text, nullable=True)
     requested_tracks = Column(JSON, default=list, nullable=False)
@@ -326,3 +328,15 @@ class NexusClaimAuditLog(Base):
     ip_address = Column(String(64), nullable=True)
     details_json = Column(JSON, default=dict, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+
+
+class AccountActionToken(Base):
+    __tablename__ = "account_action_tokens"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    purpose = Column(String(32), nullable=False, index=True)  # verify_email | reset_password
+    token_hash = Column(String(128), unique=True, index=True, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

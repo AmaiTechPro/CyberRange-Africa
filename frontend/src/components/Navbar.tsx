@@ -19,6 +19,8 @@ import {
   CheckCircle2,
   ArrowRight,
   ShieldCheck,
+  MailWarning,
+  Send,
   X,
 } from "lucide-react";
 
@@ -28,6 +30,7 @@ interface UserProfile {
   role: string;
   xp_points: number;
   plan_tier?: string;
+  email_verified?: boolean;
 }
 
 interface PendingGrantItem {
@@ -54,6 +57,8 @@ function NavbarContent() {
   const [activating, setActivating] = useState(false);
   const [activateError, setActivateError] = useState<string | null>(null);
   const [activateSuccess, setActivateSuccess] = useState<any>(null);
+  const [sendingVerify, setSendingVerify] = useState(false);
+  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
 
   const menuRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -62,7 +67,10 @@ function NavbarContent() {
     pathname === "/" ||
     pathname === "/login" ||
     pathname === "/register" ||
-    pathname?.startsWith("/verify");
+    pathname === "/forgot-password" ||
+    pathname === "/reset-password" ||
+    pathname === "/verify-email" ||
+    pathname?.startsWith("/verify/");
 
   const isClaimPage = pathname?.startsWith("/enrol/claim");
 
@@ -167,7 +175,21 @@ function NavbarContent() {
     { key: "audit", label: "Security Audit" },
   ];
 
-  const actionCount = pendingGrants.length;
+  const needsEmailVerification = Boolean(user && user.email_verified === false);
+  const actionCount = pendingGrants.length + (needsEmailVerification ? 1 : 0);
+
+  const handleResendVerificationFromBell = async () => {
+    setSendingVerify(true);
+    setVerifyNotice(null);
+    try {
+      const res = await api.post("/auth/resend-verification");
+      setVerifyNotice(res.data?.message || "Verification link sent to your email.");
+    } catch (err: any) {
+      setVerifyNotice(err?.response?.data?.detail || "Unable to send verification email.");
+    } finally {
+      setSendingVerify(false);
+    }
+  };
 
   return (
     <>
@@ -306,8 +328,41 @@ function NavbarContent() {
                       )}
                     </div>
 
-                    <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/80">
-                      {pendingGrants.length === 0 ? (
+                    <div className="max-h-96 overflow-y-auto divide-y divide-slate-800/80">
+                      {needsEmailVerification && (
+                        <div className="p-4 bg-amber-500/5 space-y-2.5">
+                          <div className="flex items-start gap-3">
+                            <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                              <MailWarning className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                                Verify Email Address
+                              </div>
+                              <div className="text-xs font-bold text-white">Unlock Official Certificates</div>
+                              <p className="text-[11px] text-slate-300 leading-snug">
+                                You can continue studying and running labs. Verify <span className="font-mono text-amber-200">{user?.email}</span> to unlock official PDF certificates &amp; password recovery.
+                              </p>
+                            </div>
+                          </div>
+                          {verifyNotice && (
+                            <div className="text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-2.5 py-1.5">
+                              {verifyNotice}
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={handleResendVerificationFromBell}
+                            disabled={sendingVerify}
+                            className="w-full py-2 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-extrabold text-[11px] inline-flex items-center justify-center gap-1.5 transition"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            {sendingVerify ? "Sending Verification Email..." : "Send Verification Link"}
+                          </button>
+                        </div>
+                      )}
+
+                      {actionCount === 0 ? (
                         <div className="p-6 text-center text-xs text-slate-400 space-y-1">
                           <p className="font-semibold text-slate-300">All caught up!</p>
                           <p>No pending course activations or account actions right now.</p>

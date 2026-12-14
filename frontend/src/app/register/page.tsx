@@ -80,7 +80,27 @@ function RegisterForm() {
           <div className="text-xs font-mono text-emerald-400 uppercase tracking-wider">CyberRange Learning Center</div>
           <h1 className="text-2xl font-bold mt-1">Create Institutional Account</h1>
         </div>
-        {error && <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/40 text-red-400 text-sm">{error}</div>}
+        {error && (
+          <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/40 text-red-400 text-sm space-y-1.5">
+            <div>{error}</div>
+            {error.toLowerCase().includes("already registered") && (
+              <div className="text-xs text-slate-300">
+                Already have an account?{" "}
+                <Link href={loginRedirect} className="text-emerald-400 font-semibold hover:underline">
+                  Sign in
+                </Link>{" "}
+                or{" "}
+                <Link
+                  href={`/forgot-password?email=${encodeURIComponent(form.email)}${nextPath ? `&next=${encodeURIComponent(nextPath)}` : ""}`}
+                  className="text-sky-400 font-semibold hover:underline"
+                >
+                  reset your password
+                </Link>
+                .
+              </div>
+            )}
+          </div>
+        )}
         {notice && <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/40 text-emerald-300 text-sm">{notice}</div>}
         <div>
           <label className="block text-sm text-slate-400 mb-1">Full Name</label>

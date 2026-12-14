@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     PAYSTACK_PUBLIC_KEY: str = ""
     FRONTEND_PUBLIC_URL: str = "http://172.198.71.134"
     NEXUS_PROVISIONING_SECRET: str = "CHANGE_ME_NEXUS_HMAC_SECRET_2026"
+    GMAIL_USER: str = ""
+    GMAIL_APP_PASSWORD: str = ""
 
     class Config:
         env_file = ".env"

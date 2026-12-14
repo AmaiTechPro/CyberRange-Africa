@@ -21,6 +21,7 @@ class UserOut(BaseModel):
     country: str
     xp_points: int
     is_active: bool
+    email_verified: bool = False
     instructor_status: str = "none"
     instructor_bio: Optional[str] = None
     requested_tracks: List[str] = []

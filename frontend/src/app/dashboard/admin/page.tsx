@@ -69,6 +69,123 @@ function AdminDashboardContent() {
     }
   };
 
+  const [newUserForm, setNewUserForm] = useState({
+    full_name: "",
+    email: "",
+    password: "",
+    role: "student",
+    country: "Kenya",
+    email_verified: false,
+    send_verification_email: true,
+  });
+  const [creatingUser, setCreatingUser] = useState(false);
+  const [userSearch, setUserSearch] = useState("");
+  const [busyUserId, setBusyUserId] = useState<string | null>(null);
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreatingUser(true);
+    setBanner(null);
+    try {
+      const res = await api.post("/admin/users", newUserForm);
+      setBanner({
+        type: "ok",
+        text: `Created account for ${res.data.email}${
+          res.data.verification_email_sent ? " and emailed verification link." : "."
+        }`,
+      });
+      setNewUserForm({
+        full_name: "",
+        email: "",
+        password: "",
+        role: "student",
+        country: "Kenya",
+        email_verified: false,
+        send_verification_email: true,
+      });
+      loadData();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Failed to create user." });
+    } finally {
+      setCreatingUser(false);
+    }
+  };
+
+  const toggleUserVerified = async (u: any) => {
+    setBusyUserId(u.id);
+    setBanner(null);
+    try {
+      await api.patch(`/admin/users/${u.id}`, { email_verified: !u.email_verified });
+      setBanner({
+        type: "ok",
+        text: `${u.email} marked as ${!u.email_verified ? "VERIFIED" : "UNVERIFIED"}.`,
+      });
+      loadData();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Failed to update verification status." });
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const toggleUserActive = async (u: any) => {
+    setBusyUserId(u.id);
+    setBanner(null);
+    try {
+      await api.patch(`/admin/users/${u.id}`, { is_active: !u.is_active });
+      setBanner({
+        type: "ok",
+        text: `${u.email} ${!u.is_active ? "activated" : "suspended"}.`,
+      });
+      loadData();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Failed to update account status." });
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const reissueUserVerification = async (u: any) => {
+    setBusyUserId(u.id);
+    setBanner(null);
+    try {
+      const res = await api.post(`/admin/users/${u.id}/send-verification`);
+      setBanner({ type: "ok", text: res.data?.message || `Verification link sent to ${u.email}.` });
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Failed to send verification email." });
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const sendUserPasswordReset = async (u: any) => {
+    setBusyUserId(u.id);
+    setBanner(null);
+    try {
+      const res = await api.post(`/admin/users/${u.id}/send-password-reset`);
+      setBanner({ type: "ok", text: res.data?.message || `Password reset link sent to ${u.email}.` });
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Failed to send password reset email." });
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const deleteUserAccount = async (u: any) => {
+    if (!window.confirm(`Permanently delete user ${u.email} and their certificates/audit records?`)) return;
+    setBusyUserId(u.id);
+    setBanner(null);
+    try {
+      await api.delete(`/admin/users/${u.id}`);
+      setBanner({ type: "ok", text: `Deleted user ${u.email}.` });
+      loadData();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Failed to delete user." });
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
   const forceTerminate = async (sessionId: string) => {
     setTerminatingId(sessionId);
     setBanner(null);
@@ -1144,44 +1261,181 @@ function AdminDashboardContent() {
       {/* RBAC User Management */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
         <h2 className="text-lg font-bold mb-4">User RBAC Directory</h2>
+
+        <form onSubmit={handleCreateUser} className="grid sm:grid-cols-6 gap-2.5 mb-4 p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs">
+          <input
+            required
+            placeholder="Full Name"
+            value={newUserForm.full_name}
+            onChange={(e) => setNewUserForm({ ...newUserForm, full_name: e.target.value })}
+            className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700"
+          />
+          <input
+            type="email"
+            required
+            placeholder="Email Address"
+            value={newUserForm.email}
+            onChange={(e) => setNewUserForm({ ...newUserForm, email: e.target.value })}
+            className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700"
+          />
+          <input
+            type="password"
+            required
+            minLength={8}
+            placeholder="Temp Password (8+)"
+            value={newUserForm.password}
+            onChange={(e) => setNewUserForm({ ...newUserForm, password: e.target.value })}
+            className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700"
+          />
+          <select
+            value={newUserForm.role}
+            onChange={(e) => setNewUserForm({ ...newUserForm, role: e.target.value })}
+            className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700"
+          >
+            <option value="student">Student</option>
+            <option value="instructor">Instructor</option>
+            <option value="admin">Admin</option>
+          </select>
+          <label className="flex items-center gap-2 px-2 text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={newUserForm.email_verified}
+              onChange={(e) => setNewUserForm({ ...newUserForm, email_verified: e.target.checked })}
+              className="accent-emerald-500"
+            />
+            <span>Pre-verify</span>
+          </label>
+          <button
+            type="submit"
+            disabled={creatingUser}
+            className="px-3 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold"
+          >
+            {creatingUser ? "Creating..." : "+ Create User"}
+          </button>
+        </form>
+
+        <div className="mb-3">
+          <input
+            type="text"
+            placeholder="Filter users by name or email..."
+            value={userSearch}
+            onChange={(e) => setUserSearch(e.target.value)}
+            className="w-full sm:w-80 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs"
+          />
+        </div>
+
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="text-slate-400 border-b border-slate-800">
               <tr>
                 <th className="py-2">Name</th>
                 <th>Email</th>
+                <th>Email Status</th>
                 <th>Role</th>
-                <th>Action</th>
+                <th>Account Actions</th>
               </tr>
             </thead>
             <tbody>
-              {data.users.map((u: any) => {
-                const isSelf = u.id === data.current_admin_id;
-                return (
-                  <tr key={u.id} className="border-b border-slate-800/50">
-                    <td className="py-3">{u.full_name}</td>
-                    <td>{u.email}</td>
-                    <td className="uppercase font-semibold text-emerald-400">{u.role}</td>
-                    <td>
-                      {isSelf ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-800 border border-slate-700 text-xs text-slate-300 font-medium">
-                          Locked (Current Admin)
-                        </span>
-                      ) : (
-                        <select
-                          value={u.role}
-                          onChange={(e) => changeRole(u.id, e.target.value)}
-                          className="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs"
+              {data.users
+                .filter(
+                  (u: any) =>
+                    !userSearch.trim() ||
+                    u.email.toLowerCase().includes(userSearch.trim().toLowerCase()) ||
+                    u.full_name.toLowerCase().includes(userSearch.trim().toLowerCase())
+                )
+                .map((u: any) => {
+                  const isSelf = u.id === data.current_admin_id;
+                  const isBusy = busyUserId === u.id;
+                  return (
+                    <tr key={u.id} className="border-b border-slate-800/50">
+                      <td className="py-3 font-medium text-white">
+                        {u.full_name}
+                        {!u.is_active && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px] font-bold uppercase">
+                            Suspended
+                          </span>
+                        )}
+                      </td>
+                      <td className="font-mono text-xs text-slate-300">{u.email}</td>
+                      <td>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => toggleUserVerified(u)}
+                          title="Click to toggle verified status"
+                          className={`px-2 py-0.5 rounded text-[11px] font-bold transition ${
+                            u.email_verified
+                              ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25"
+                              : "bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25"
+                          }`}
                         >
-                          <option value="student">Student</option>
-                          <option value="instructor">Instructor</option>
-                          <option value="admin">Admin</option>
-                        </select>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
+                          {u.email_verified ? "Verified" : "Unverified"}
+                        </button>
+                      </td>
+                      <td>
+                        {isSelf ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-800 border border-slate-700 text-xs text-slate-300 font-medium">
+                            ADMIN (Self)
+                          </span>
+                        ) : (
+                          <select
+                            value={u.role}
+                            onChange={(e) => changeRole(u.id, e.target.value)}
+                            className="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs"
+                          >
+                            <option value="student">Student</option>
+                            <option value="instructor">Instructor</option>
+                            <option value="admin">Admin</option>
+                          </select>
+                        )}
+                      </td>
+                      <td>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {!u.email_verified && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => reissueUserVerification(u)}
+                              className="px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-[11px] font-semibold"
+                            >
+                              Reissue Verify Email
+                            </button>
+                          )}
+                          {u.email_verified && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => sendUserPasswordReset(u)}
+                              className="px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-[11px] font-semibold"
+                            >
+                              Send Password Reset
+                            </button>
+                          )}
+                          {!isSelf && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => toggleUserActive(u)}
+                                className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px]"
+                              >
+                                {u.is_active ? "Suspend" : "Activate"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => deleteUserAccount(u)}
+                                className="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-[11px]"
+                              >
+                                Delete
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
             </tbody>
           </table>
         </div>

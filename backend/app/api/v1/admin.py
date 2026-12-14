@@ -301,8 +301,12 @@ async def admin_overview(
                 "email": u.email,
                 "full_name": u.full_name,
                 "role": u.role.value,
+                "country": u.country,
                 "instructor_status": getattr(u, "instructor_status", "none"),
                 "is_active": u.is_active,
+                "email_verified": bool(getattr(u, "email_verified", False)),
+                "plan_tier": getattr(u, "plan_tier", "explorer"),
+                "created_at": u.created_at.isoformat() if u.created_at else None,
             }
             for u in users
         ],
@@ -1018,3 +1022,259 @@ async def admin_update_user_entitlement(
     )
     await db.commit()
     return {"status": "updated", "plan_tier": target.plan_tier}
+
+
+class AdminCreateUserPayload(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=150)
+    email: str = Field(..., min_length=5, max_length=255)
+    password: str = Field(..., min_length=8, max_length=128)
+    role: str = Field(default="student")
+    country: str = Field(default="Kenya", max_length=100)
+    email_verified: bool = Field(default=False)
+    send_verification_email: bool = Field(default=True)
+
+
+class AdminUpdateUserPayload(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=150)
+    email: Optional[str] = Field(default=None, min_length=5, max_length=255)
+    role: Optional[str] = None
+    country: Optional[str] = None
+    is_active: Optional[bool] = None
+    email_verified: Optional[bool] = None
+    new_password: Optional[str] = Field(default=None, min_length=8, max_length=128)
+
+
+@router.post("/users")
+async def admin_create_user(
+    payload: AdminCreateUserPayload,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    from app.core.security import get_password_hash
+    from app.core.config import settings
+    from app.api.v1.auth import issue_account_action_token
+    from app.services.mailer import send_verification_email
+
+    clean_email = payload.email.strip().lower()
+    exists = (await db.execute(select(User).where(User.email == clean_email))).scalar_one_or_none()
+    if exists:
+        raise HTTPException(status_code=400, detail="Email already registered")
+
+    try:
+        target_role = UserRole(payload.role.strip().lower())
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid role specified")
+
+    now = datetime.utcnow()
+    new_user = User(
+        full_name=payload.full_name.strip(),
+        email=clean_email,
+        hashed_password=get_password_hash(payload.password),
+        role=target_role,
+        country=payload.country.strip() or "Kenya",
+        is_active=True,
+        email_verified=payload.email_verified,
+        email_verified_at=now if payload.email_verified else None,
+        instructor_status="approved" if target_role == UserRole.INSTRUCTOR else "none",
+    )
+    db.add(new_user)
+    await db.flush()
+
+    raw_verify_token = None
+    if not payload.email_verified and payload.send_verification_email:
+        raw_verify_token = await issue_account_action_token(db, new_user, "verify_email", ttl_minutes=24 * 60)
+
+    db.add(
+        AuditLog(
+            user_id=current_admin.id,
+            action="ADMIN_USER_CREATED",
+            resource=f"user:{new_user.email} role={target_role.value}",
+            ip_address=request.client.host if request.client else None,
+        )
+    )
+    await db.commit()
+
+    email_sent = False
+    if raw_verify_token:
+        verify_url = f"{settings.FRONTEND_PUBLIC_URL.rstrip('/')}/verify-email?token={raw_verify_token}"
+        email_sent = await send_verification_email(new_user.email, new_user.full_name, verify_url, is_reissue=False)
+
+    return {
+        "status": "created",
+        "id": str(new_user.id),
+        "email": new_user.email,
+        "verification_email_sent": email_sent,
+    }
+
+
+@router.patch("/users/{user_id}")
+async def admin_update_user(
+    user_id: UUID,
+    payload: AdminUpdateUserPayload,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    from app.core.security import get_password_hash
+
+    target = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if payload.full_name is not None:
+        target.full_name = payload.full_name.strip()
+
+    if payload.email is not None:
+        clean_email = payload.email.strip().lower()
+        if clean_email != target.email:
+            dup = (await db.execute(select(User).where(User.email == clean_email))).scalar_one_or_none()
+            if dup:
+                raise HTTPException(status_code=400, detail="Another user already owns that email")
+            target.email = clean_email
+
+    if payload.country is not None:
+        target.country = payload.country.strip() or target.country
+
+    if payload.role is not None and target.id != current_admin.id:
+        try:
+            target.role = UserRole(payload.role.strip().lower())
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid role")
+
+    if payload.is_active is not None and target.id != current_admin.id:
+        target.is_active = bool(payload.is_active)
+        if not target.is_active:
+            target.session_version = int(getattr(target, "session_version", 1) or 1) + 1
+
+    if payload.email_verified is not None:
+        target.email_verified = bool(payload.email_verified)
+        target.email_verified_at = datetime.utcnow() if target.email_verified else None
+
+    if payload.new_password:
+        target.hashed_password = get_password_hash(payload.new_password)
+        target.session_version = int(getattr(target, "session_version", 1) or 1) + 1
+
+    db.add(
+        AuditLog(
+            user_id=current_admin.id,
+            action="ADMIN_USER_UPDATED",
+            resource=f"user:{target.email} verified={target.email_verified} active={target.is_active}",
+            ip_address=request.client.host if request.client else None,
+        )
+    )
+    await db.commit()
+    return {"status": "updated", "email_verified": target.email_verified, "is_active": target.is_active}
+
+
+@router.post("/users/{user_id}/send-verification")
+async def admin_reissue_verification_email(
+    user_id: UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    from app.core.config import settings
+    from app.api.v1.auth import issue_account_action_token
+    from app.services.mailer import send_verification_email
+
+    target = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if getattr(target, "email_verified", False):
+        return {"status": "already_verified", "message": f"{target.email} is already verified."}
+
+    raw_token = await issue_account_action_token(db, target, "verify_email", ttl_minutes=24 * 60)
+    db.add(
+        AuditLog(
+            user_id=current_admin.id,
+            action="ADMIN_REISSUED_EMAIL_VERIFICATION",
+            resource=f"user:{target.email}",
+            ip_address=request.client.host if request.client else None,
+        )
+    )
+    await db.commit()
+
+    verify_url = f"{settings.FRONTEND_PUBLIC_URL.rstrip('/')}/verify-email?token={raw_token}"
+    sent = await send_verification_email(target.email, target.full_name, verify_url, is_reissue=True)
+    if not sent:
+        raise HTTPException(
+            status_code=503,
+            detail="SMTP email delivery failed. Check GMAIL_USER and GMAIL_APP_PASSWORD in server .env.",
+        )
+    return {"status": "sent", "message": f"Reissued verification link emailed to {target.email}."}
+
+
+@router.post("/users/{user_id}/send-password-reset")
+async def admin_send_password_reset_email(
+    user_id: UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    from app.core.config import settings
+    from app.api.v1.auth import issue_account_action_token
+    from app.services.mailer import send_password_reset_email
+
+    target = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if not getattr(target, "email_verified", False):
+        raise HTTPException(
+            status_code=400,
+            detail="User email is not verified yet. Verify the email or reissue verification first.",
+        )
+
+    raw_token = await issue_account_action_token(db, target, "reset_password", ttl_minutes=30)
+    db.add(
+        AuditLog(
+            user_id=current_admin.id,
+            action="ADMIN_SENT_PASSWORD_RESET",
+            resource=f"user:{target.email}",
+            ip_address=request.client.host if request.client else None,
+        )
+    )
+    await db.commit()
+
+    reset_url = f"{settings.FRONTEND_PUBLIC_URL.rstrip('/')}/reset-password?token={raw_token}"
+    sent = await send_password_reset_email(target.email, target.full_name, reset_url)
+    if not sent:
+        raise HTTPException(
+            status_code=503,
+            detail="SMTP email delivery failed. Check GMAIL_USER and GMAIL_APP_PASSWORD in server .env.",
+        )
+    return {"status": "sent", "message": f"Password reset link emailed to {target.email}."}
+
+
+@router.delete("/users/{user_id}")
+async def admin_delete_user(
+    user_id: UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    if user_id == current_admin.id:
+        raise HTTPException(status_code=400, detail="Cannot delete your own active administrator account.")
+
+    target = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    target_email = target.email
+    await db.execute(delete(Certificate).where(Certificate.user_id == user_id))
+    await db.execute(delete(StudentCourseEnrollment).where(StudentCourseEnrollment.user_id == user_id))
+    await db.execute(delete(AuditLog).where(AuditLog.user_id == user_id))
+    await db.delete(target)
+
+    db.add(
+        AuditLog(
+            user_id=current_admin.id,
+            action="ADMIN_USER_DELETED",
+            resource=f"user:{target_email}",
+            ip_address=request.client.host if request.client else None,
+        )
+    )
+    await db.commit()
+    return {"status": "deleted", "email": target_email}

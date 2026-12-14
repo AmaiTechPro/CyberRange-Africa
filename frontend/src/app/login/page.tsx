@@ -62,7 +62,15 @@ function LoginForm() {
             className="w-full px-4 py-2.5 rounded-lg bg-slate-950 border border-slate-800 focus:border-emerald-500 outline-none" />
         </div>
         <div>
-          <label className="block text-sm text-slate-400 mb-1">Password</label>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-sm text-slate-400">Password</label>
+            <Link
+              href={nextPath ? `/forgot-password?next=${encodeURIComponent(nextPath)}` : "/forgot-password"}
+              className="text-xs text-sky-400 hover:underline"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)}
             className="w-full px-4 py-2.5 rounded-lg bg-slate-950 border border-slate-800 focus:border-emerald-500 outline-none" />
         </div>
