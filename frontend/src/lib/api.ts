@@ -28,7 +28,8 @@ api.interceptors.response.use(
       if (!isLoginCall && localStorage.getItem("cr_token")) {
         localStorage.removeItem("cr_token");
         localStorage.removeItem("cr_user");
-        if (!currentPath.startsWith("/login") && !currentPath.startsWith("/register")) {
+        const isPublicPage = currentPath === "/" || currentPath.startsWith("/pricing") || currentPath.startsWith("/verify") || currentPath.startsWith("/login") || currentPath.startsWith("/register");
+        if (!isPublicPage) {
           const isOtherDevice = detail.toLowerCase().includes("another device");
           const query = isOtherDevice
             ? `?reason=session_expired&next=${encodeURIComponent(currentPath + window.location.search)}`

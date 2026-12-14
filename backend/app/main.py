@@ -111,8 +111,15 @@ async def lifespan(app: FastAPI):
         await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_expires_at TIMESTAMP"))
         await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS unlocked_tracks JSON NOT NULL DEFAULT '[]'::json"))
         await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_compute_minutes INTEGER NOT NULL DEFAULT 0"))
+        await conn.execute(text("ALTER TABLE academy_domains ADD COLUMN IF NOT EXISTS track_slug VARCHAR(80) NOT NULL DEFAULT 'networking'"))
+        await conn.execute(text("ALTER TABLE academy_domains ADD COLUMN IF NOT EXISTS course_slug VARCHAR(120)"))
+        await conn.execute(text("ALTER TABLE academy_domains ADD COLUMN IF NOT EXISTS is_free_preview_domain BOOLEAN NOT NULL DEFAULT FALSE"))
+        await conn.execute(text("ALTER TABLE academy_domains ADD COLUMN IF NOT EXISTS free_preview_lessons INTEGER NOT NULL DEFAULT 2"))
+        await conn.execute(text("UPDATE academy_domains SET is_free_preview_domain = TRUE WHERE display_order = 1 OR UPPER(code) IN ('D1', 'DOMAIN_1')"))
         await conn.execute(text("ALTER TABLE certificates ADD COLUMN IF NOT EXISTS is_unlocked BOOLEAN NOT NULL DEFAULT FALSE"))
         await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 1"))
+        await conn.execute(text("ALTER TABLE payment_transactions ADD COLUMN IF NOT EXISTS voucher_code VARCHAR(64)"))
+        await conn.execute(text("ALTER TABLE payment_transactions ADD COLUMN IF NOT EXISTS discount_minor INTEGER NOT NULL DEFAULT 0"))
         await conn.execute(text("""
             DO $$
             BEGIN

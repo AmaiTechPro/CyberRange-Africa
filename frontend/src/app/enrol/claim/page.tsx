@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
+import PublicHeader from "@/components/PublicHeader";
 import {
   AlertTriangle,
   ArrowRight,
@@ -98,7 +99,14 @@ function NexusClaimContent() {
   const isEmailMismatch = Boolean(currentUser && preview && preview.email_matches === false);
 
   return (
-    <main className="max-w-xl mx-auto px-4 py-12 space-y-6">
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+      <PublicHeader />
+      <main className="max-w-xl mx-auto px-4 py-10 space-y-6">
+        <div className="flex items-center gap-2 text-xs text-slate-400">
+          <Link href="/" className="hover:text-emerald-400 transition">Home</Link>
+          <span>/</span>
+          <span className="text-slate-200 font-medium">Redeem Enrolment Pass</span>
+        </div>
       <div className="rounded-2xl border border-cyan-500/30 bg-slate-900/90 p-7 shadow-2xl space-y-6">
         <div className="space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-bold">
@@ -149,9 +157,9 @@ function NexusClaimContent() {
               <span className="font-mono text-cyan-300">{maskedTargetEmail}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-400">Lab Compute Included:</span>
+              <span className="text-slate-400">Access Included:</span>
               <span className="font-bold text-emerald-400">
-                +{preview.bonus_compute_minutes} mins ({Math.round(preview.bonus_compute_minutes / 60)} hrs) ·{" "}
+                Full Course &amp; Lab Access ·{" "}
                 {preview.duration_days} days
               </span>
             </div>
@@ -244,7 +252,8 @@ function NexusClaimContent() {
           </div>
         )}
       </div>
-    </main>
+      </main>
+    </div>
   );
 }
 

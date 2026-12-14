@@ -10,9 +10,114 @@ import { DOMAIN_REGISTRY, SECTION_REGISTRY } from "@/lib/ccnaV2Manifest";
 function AdminDashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const activeTab = (searchParams?.get("tab") || "overview") as "overview" | "faculty" | "catalog" | "revenue" | "audit";
+  const activeTab = (searchParams?.get("tab") || "overview") as "overview" | "faculty" | "catalog" | "revenue" | "vouchers" | "audit";
   const [data, setData] = useState<any>(null);
   const [revData, setRevData] = useState<any>(null);
+  const [vouchers, setVouchers] = useState<any[]>([]);
+  const [voucherSearch, setVoucherSearch] = useState("");
+  const [voucherScopeFilter, setVoucherScopeFilter] = useState("all_filter");
+  const [editingVoucher, setEditingVoucher] = useState<any>(null);
+  const [voucherForm, setVoucherForm] = useState({
+    code: "",
+    description: "",
+    target_scope: "all",
+    discount_type: "percent" as "percent" | "fixed",
+    percent_off: 40,
+    fixed_amount_kes: 1000,
+    fixed_amount_usd: 8,
+    max_uses: "50",
+    expires_days: "30",
+  });
+  const [savingVoucher, setSavingVoucher] = useState(false);
+
+  const loadVouchers = () =>
+    api
+      .get("/admin/vouchers")
+      .then((r) => setVouchers(r.data?.vouchers || []))
+      .catch(() => {});
+
+  const handleCreateVoucher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingVoucher(true);
+    setBanner(null);
+    try {
+      await api.post("/admin/vouchers", {
+        code: voucherForm.code,
+        description: voucherForm.description,
+        target_scope: voucherForm.target_scope,
+        discount_type: voucherForm.discount_type,
+        percent_off: Number(voucherForm.percent_off || 0),
+        fixed_amount_kes: Number(voucherForm.fixed_amount_kes || 0),
+        fixed_amount_usd: Number(voucherForm.fixed_amount_usd || 0),
+        max_uses: voucherForm.max_uses ? Number(voucherForm.max_uses) : null,
+        expires_days: voucherForm.expires_days ? Number(voucherForm.expires_days) : null,
+      });
+      setVoucherForm({ ...voucherForm, code: "", description: "" });
+      setBanner({ type: "ok", text: "Promo voucher created and active at checkout." });
+      loadVouchers();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Failed to create voucher." });
+    } finally {
+      setSavingVoucher(false);
+    }
+  };
+
+  const handleUpdateVoucher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingVoucher) return;
+    setSavingVoucher(true);
+    setBanner(null);
+    try {
+      await api.put(`/admin/vouchers/${editingVoucher.id}`, {
+        code: editingVoucher.code,
+        description: editingVoucher.description || "",
+        target_scope: editingVoucher.target_scope,
+        discount_type: editingVoucher.discount_type,
+        percent_off: Number(editingVoucher.percent_off || 0),
+        fixed_amount_kes: Number(editingVoucher.fixed_amount_kes || 0),
+        fixed_amount_usd: Number(editingVoucher.fixed_amount_usd || 0),
+        max_uses: editingVoucher.max_uses === "" || editingVoucher.max_uses === null ? null : Number(editingVoucher.max_uses),
+        clear_max_uses: editingVoucher.max_uses === "" || editingVoucher.max_uses === null,
+        expires_days: editingVoucher.extend_days ? Number(editingVoucher.extend_days) : undefined,
+        clear_expiry: Boolean(editingVoucher.clear_expiry),
+        is_active: Boolean(editingVoucher.is_active),
+      });
+      setBanner({ type: "ok", text: `Updated promo voucher ${editingVoucher.code}.` });
+      setEditingVoucher(null);
+      loadVouchers();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Failed to update voucher." });
+    } finally {
+      setSavingVoucher(false);
+    }
+  };
+
+  const handleReissueVoucher = async (v: any) => {
+    setBanner(null);
+    try {
+      await api.post(`/admin/vouchers/${v.id}/reissue`, { expires_days: 30 });
+      setBanner({ type: "ok", text: `Reissued ${v.code}: redemption counter reset to 0 and extended by 30 days.` });
+      loadVouchers();
+    } catch (err: any) {
+      setBanner({ type: "err", text: err?.response?.data?.detail || "Reissue failed." });
+    }
+  };
+
+  const handleToggleVoucher = async (v: any) => {
+    try {
+      await api.patch(`/admin/vouchers/${v.id}/toggle`);
+      loadVouchers();
+    } catch {}
+  };
+
+  const handleDeleteVoucher = async (v: any) => {
+    if (!window.confirm(`Delete promo voucher ${v.code}? This cannot be undone.`)) return;
+    try {
+      await api.delete(`/admin/vouchers/${v.id}`);
+      setBanner({ type: "ok", text: `Deleted promo voucher ${v.code}.` });
+      loadVouchers();
+    } catch {}
+  };
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [terminatingId, setTerminatingId] = useState<string | null>(null);
   const [syncInput, setSyncInput] = useState("");
@@ -24,6 +129,7 @@ function AdminDashboardContent() {
       .then((res) => {
         setData(res.data);
         api.get("/admin/revenue").then((r) => setRevData(r.data)).catch(() => {});
+        loadVouchers();
       })
       .catch((err) => {
         if (err?.response?.status === 403) {
@@ -1200,6 +1306,420 @@ function AdminDashboardContent() {
         </div>
       </div>
       </>
+      )}
+
+      {activeTab === "vouchers" && (
+        <div className="space-y-6">
+          {/* CREATE VOUCHER FORM */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+            <div>
+              <h2 className="text-lg font-bold text-white">Create &amp; Issue Promo Vouchers</h2>
+              <p className="text-xs text-slate-400 mt-1">
+                Discount codes apply directly to Paystack checkout amounts in KES and USD (or activate 100% off plans immediately).
+              </p>
+            </div>
+
+            <form onSubmit={handleCreateVoucher} className="grid grid-cols-1 md:grid-cols-6 gap-4 items-end">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1.5">Voucher Code</label>
+                <input
+                  required
+                  value={voucherForm.code}
+                  onChange={(e) => setVoucherForm({ ...voucherForm, code: e.target.value.toUpperCase() })}
+                  placeholder="CYBER40OFF"
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm font-mono text-white uppercase"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-400 mb-1.5">Target Scope</label>
+                <select
+                  value={voucherForm.target_scope}
+                  onChange={(e) => setVoucherForm({ ...voucherForm, target_scope: e.target.value })}
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
+                >
+                  <option value="all">All Plans &amp; Tracks</option>
+                  <option value="track_pass">Academic Track Pass (All Tracks)</option>
+                  <option value="pro_monthly">CyberRange Pro (Monthly)</option>
+                  <option value="pro_quarterly">CyberRange Pro (3-Month Sprint)</option>
+                  <option value="cert_unlock">Single Certificate Unlock</option>
+                  <option value="networking">Track: Enterprise Networking</option>
+                  <option value="cybersecurity">Track: Cybersecurity</option>
+                  <option value="automation">Track: Network Automation</option>
+                  <option value="cloud">Track: Cloud Infrastructure</option>
+                  <option value="ai_ml">Track: AI / ML Engineering</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-400 mb-1.5">Discount Type</label>
+                <select
+                  value={voucherForm.discount_type}
+                  onChange={(e) => setVoucherForm({ ...voucherForm, discount_type: e.target.value as "percent" | "fixed" })}
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
+                >
+                  <option value="percent">Percentage (%)</option>
+                  <option value="fixed">Fixed Amount (KES &amp; USD)</option>
+                </select>
+              </div>
+
+              {voucherForm.discount_type === "percent" ? (
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1.5">% Off (1 - 100)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    required
+                    value={voucherForm.percent_off}
+                    onChange={(e) => setVoucherForm({ ...voucherForm, percent_off: Number(e.target.value) })}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1.5">Off (KES / USD)</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="KES"
+                      value={voucherForm.fixed_amount_kes}
+                      onChange={(e) => setVoucherForm({ ...voucherForm, fixed_amount_kes: Number(e.target.value) })}
+                      className="w-full px-2.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="USD"
+                      value={voucherForm.fixed_amount_usd}
+                      onChange={(e) => setVoucherForm({ ...voucherForm, fixed_amount_usd: Number(e.target.value) })}
+                      className="w-full px-2.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs text-slate-400 mb-1.5">Max Uses / Expiry (Days)</label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="Max"
+                    value={voucherForm.max_uses}
+                    onChange={(e) => setVoucherForm({ ...voucherForm, max_uses: e.target.value })}
+                    className="w-full px-2.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="Days"
+                    value={voucherForm.expires_days}
+                    onChange={(e) => setVoucherForm({ ...voucherForm, expires_days: e.target.value })}
+                    className="w-full px-2.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingVoucher}
+                className="w-full py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition"
+              >
+                {savingVoucher ? "Saving..." : "Save Voucher"}
+              </button>
+
+              <div className="md:col-span-6">
+                <input
+                  type="text"
+                  value={voucherForm.description}
+                  onChange={(e) => setVoucherForm({ ...voucherForm, description: e.target.value })}
+                  placeholder="Optional internal campaign note (e.g., DeKUT Engineering Cohort Launch Promo)"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300"
+                />
+              </div>
+            </form>
+          </div>
+
+          {/* SEARCH & FILTER BAR */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <input
+              type="text"
+              value={voucherSearch}
+              onChange={(e) => setVoucherSearch(e.target.value)}
+              placeholder="Search voucher code or note..."
+              className="px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white w-64"
+            />
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {[
+                { key: "all_filter", label: `All (${vouchers.length})` },
+                { key: "active", label: "Active" },
+                { key: "paused", label: "Paused" },
+                { key: "exhausted", label: "Exhausted" },
+              ].map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setVoucherScopeFilter(f.key)}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition ${
+                    voucherScopeFilter === f.key
+                      ? "bg-emerald-500 text-slate-950"
+                      : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* VOUCHER LIST (READ, EDIT, REISSUE, TOGGLE, DELETE) */}
+          <div className="space-y-3">
+            {vouchers
+              .filter((v: any) => {
+                const q = voucherSearch.trim().toLowerCase();
+                if (q && !v.code.toLowerCase().includes(q) && !(v.description || "").toLowerCase().includes(q)) {
+                  return false;
+                }
+                if (voucherScopeFilter === "active") return v.is_active;
+                if (voucherScopeFilter === "paused") return !v.is_active;
+                if (voucherScopeFilter === "exhausted") return v.max_uses !== null && v.used_count >= v.max_uses;
+                return true;
+              })
+              .map((v: any) => (
+                <div
+                  key={v.id}
+                  className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="font-mono font-bold text-base text-white">{v.code}</span>
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        {v.discount_type === "percent"
+                          ? `${v.percent_off}% OFF`
+                          : `KES ${Number(v.fixed_amount_kes).toLocaleString()} / $${v.fixed_amount_usd} OFF`}
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">
+                        Scope: {v.target_scope}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                          v.is_active ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-800 text-slate-400"
+                        }`}
+                      >
+                        {v.is_active ? "ACTIVE" : "PAUSED"}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-400 mt-1.5">
+                      Used {v.used_count} / {v.max_uses ?? "∞"} times
+                      {v.expires_at ? ` • Expires ${new Date(v.expires_at).toLocaleDateString()}` : " • No expiry"}
+                      {v.description ? ` • ${v.description}` : ""}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingVoucher({
+                          ...v,
+                          max_uses: v.max_uses ?? "",
+                          extend_days: "",
+                          clear_expiry: false,
+                        })
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-semibold transition"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleReissueVoucher(v)}
+                      className="px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-semibold transition"
+                    >
+                      Reissue (+30d &amp; Reset)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleVoucher(v)}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition"
+                    >
+                      {v.is_active ? "Pause" : "Activate"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteVoucher(v)}
+                      className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-semibold transition"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+            {vouchers.length === 0 && (
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-sm text-slate-400">
+                No promotional vouchers issued yet. Create one above to enable live discounts at /pricing checkout.
+              </div>
+            )}
+          </div>
+
+          {/* CENTERED EDIT VOUCHER MODAL */}
+          {editingVoucher && (
+            <div
+              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+              onClick={() => setEditingVoucher(null)}
+            >
+              <form
+                onSubmit={handleUpdateVoucher}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-xl bg-slate-900 border border-slate-700 rounded-2xl p-6 space-y-4 shadow-2xl"
+              >
+                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                  <h3 className="text-lg font-bold text-white">Edit Promo Voucher</h3>
+                  <button
+                    type="button"
+                    onClick={() => setEditingVoucher(null)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-bold"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Voucher Code</label>
+                    <input
+                      required
+                      value={editingVoucher.code}
+                      onChange={(e) => setEditingVoucher({ ...editingVoucher, code: e.target.value.toUpperCase() })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm font-mono text-white uppercase"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Target Scope</label>
+                    <select
+                      value={editingVoucher.target_scope}
+                      onChange={(e) => setEditingVoucher({ ...editingVoucher, target_scope: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
+                    >
+                      <option value="all">All Plans &amp; Tracks</option>
+                      <option value="track_pass">Academic Track Pass (All Tracks)</option>
+                      <option value="pro_monthly">CyberRange Pro (Monthly)</option>
+                      <option value="pro_quarterly">CyberRange Pro (3-Month Sprint)</option>
+                      <option value="cert_unlock">Single Certificate Unlock</option>
+                      <option value="networking">Track: Enterprise Networking</option>
+                      <option value="cybersecurity">Track: Cybersecurity</option>
+                      <option value="automation">Track: Network Automation</option>
+                      <option value="cloud">Track: Cloud Infrastructure</option>
+                      <option value="ai_ml">Track: AI / ML Engineering</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Discount Type</label>
+                    <select
+                      value={editingVoucher.discount_type}
+                      onChange={(e) => setEditingVoucher({ ...editingVoucher, discount_type: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
+                    >
+                      <option value="percent">Percentage (%)</option>
+                      <option value="fixed">Fixed Amount (KES &amp; USD)</option>
+                    </select>
+                  </div>
+
+                  {editingVoucher.discount_type === "percent" ? (
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">Percentage Off (1 - 100)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={editingVoucher.percent_off}
+                        onChange={(e) => setEditingVoucher({ ...editingVoucher, percent_off: Number(e.target.value) })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
+                      />
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-xs text-slate-400 mb-1">KES Off</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={editingVoucher.fixed_amount_kes}
+                          onChange={(e) => setEditingVoucher({ ...editingVoucher, fixed_amount_kes: Number(e.target.value) })}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-slate-400 mb-1">USD Off</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={editingVoucher.fixed_amount_usd}
+                          onChange={(e) => setEditingVoucher({ ...editingVoucher, fixed_amount_usd: Number(e.target.value) })}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Max Uses (Blank = Unlimited)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={editingVoucher.max_uses}
+                      onChange={(e) => setEditingVoucher({ ...editingVoucher, max_uses: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Reset Expiry From Today (Days)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      placeholder="Leave blank to keep current"
+                      value={editingVoucher.extend_days}
+                      onChange={(e) => setEditingVoucher({ ...editingVoucher, extend_days: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs text-slate-400 mb-1">Campaign Note</label>
+                    <input
+                      type="text"
+                      value={editingVoucher.description || ""}
+                      onChange={(e) => setEditingVoucher({ ...editingVoucher, description: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setEditingVoucher(null)}
+                    className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingVoucher}
+                    className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold"
+                  >
+                    {savingVoucher ? "Saving..." : "Save Changes"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+        </div>
       )}
 
       {(activeTab === "overview" || activeTab === "audit") && (

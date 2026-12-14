@@ -17,8 +17,8 @@ from app.models.domain import (
 
 router = APIRouter(prefix="/certificates", tags=["Certificates & Credentials"])
 
-DEFAULT_LEAD_INSTRUCTOR_NAME = "Prof. Brian David Amai"
-DEFAULT_LEAD_INSTRUCTOR_ROLE = "Instructor"
+DEFAULT_LEAD_INSTRUCTOR_NAME = "CyberRange Learning Center"
+DEFAULT_LEAD_INSTRUCTOR_ROLE = "Issuing Authority"
 
 
 async def resolve_instructor_for_user(
@@ -121,9 +121,7 @@ async def issue_certificate_for_completion(
         existing.recipient_name = user.full_name
         return existing
 
-    inst_name, inst_role = await resolve_instructor_for_user(
-        db, user.id, course_slug=course_slug, lab_template_id=lab_template_id
-    )
+    inst_name, inst_role = DEFAULT_LEAD_INSTRUCTOR_NAME, DEFAULT_LEAD_INSTRUCTOR_ROLE
     year = datetime.utcnow().year
     cert_num = f"CRA-{year}-{secrets.token_hex(4).upper()}"
     cert = Certificate(
@@ -260,7 +258,6 @@ async def verify_certificate_public(
         "status": "ACTIVE",
         "name_match": name_match,
         "holder_identity_verified": True,
-        "delivery_partner": "Nexus Pro Solutions",
         "registry_sha256": registry_hash,
         "entailment": entailment,
         "certificate": serialized,

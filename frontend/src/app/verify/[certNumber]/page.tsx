@@ -23,7 +23,6 @@ interface VerificationPayload {
   valid: boolean;
   status: string;
   holder_identity_verified: boolean;
-  delivery_partner?: string;
   registry_sha256: string;
   entailment: {
     summary: string;
@@ -187,24 +186,19 @@ export default function PublicCredentialDossierPage() {
                   <p className="text-sm font-bold text-white">
                     {cert.academy_name}
                   </p>
-                  {data.delivery_partner && (
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Partner: {data.delivery_partner}
-                    </p>
-                  )}
+
                 </div>
 
                 <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800">
                   <span className="text-[11px] text-slate-400 flex items-center gap-1.5 mb-1">
                     <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
-                    Dual Sign-Off Authority
+                    Issuing Authority
                   </span>
                   <p className="text-sm font-bold text-white">
-                    {cert.instructor_name}
+                    {cert.issuer_name}
                   </p>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    {cert.instructor_role} &amp; {cert.issuer_name} (
-                    {cert.issuer_role})
+                    {cert.issuer_role} • {cert.academy_name}
                   </p>
                 </div>
 

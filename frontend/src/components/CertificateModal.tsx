@@ -21,7 +21,6 @@ import {
 import { api } from "@/lib/api";
 import { AcademyLogo } from "@/components/AcademyLogo";
 import { DirectorSignature } from "@/components/DirectorSignature";
-import { InstructorSignature } from "@/components/InstructorSignature";
 import { downloadCertificatePDF } from "@/lib/pdfGenerator";
 
 export interface CertificateData {
@@ -183,18 +182,14 @@ export function CertificateModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 items-end pt-6 border-t border-slate-800/80 text-left">
                 <div className="flex flex-col items-start">
-                  <InstructorSignature
-                    name={cert.instructor_name || "Prof. Brian David Amai"}
-                    className="h-12 w-44 mb-1.5 text-slate-100"
-                  />
-                  <div className="text-xs sm:text-sm font-bold text-white leading-tight">
-                    {cert.instructor_name || "Prof. Brian David Amai"}
+                  <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                    Credential Registry
                   </div>
-                  <div className="text-[11px] text-emerald-400 font-medium mt-0.5">
-                    {(cert.instructor_role || "Instructor").replace(/^Lead Instructor$/i, "Instructor")}
+                  <div className="mt-1 font-mono text-xs text-emerald-400 font-bold">
+                    {cert.certificate_number}
                   </div>
-                  <div className="mt-1.5 font-mono text-[10px] text-slate-400">
-                    ID: <span className="text-emerald-400">{cert.certificate_number}</span>
+                  <div className="mt-1 font-mono text-[11px] text-slate-400">
+                    Issued: {formattedDate}
                   </div>
                 </div>
 
@@ -226,7 +221,7 @@ export function CertificateModal({
                   <div className="text-[11px] text-emerald-400 font-medium mt-0.5">
                     {cert.academy_name || "CyberRange Learning Center"}
                   </div>
-                  <div className="mt-1.5 font-mono text-[10px] text-slate-400">{formattedDate}</div>
+                  <div className="mt-1 font-mono text-[10px] text-slate-400">Official Issuing Authority</div>
                 </div>
               </div>
             </div>
@@ -269,16 +264,18 @@ export function CertificateModal({
               </div>
 
               <div className="pt-3 border-t border-slate-800">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Instructor</div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Issuing Authority</div>
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-300">
                     <GraduationCap className="w-4 h-4" />
                   </div>
                   <div>
                     <div className="text-xs font-bold text-white">
-                      {cert.instructor_name || "Prof. Brian David Amai"}
+                      {cert.academy_name || "CyberRange Learning Center"}
                     </div>
-                    <div className="text-[11px] text-slate-400">{(cert.instructor_role || "Instructor").replace(/^Lead Instructor$/i, "Instructor")}</div>
+                    <div className="text-[11px] text-slate-400">
+                      {(cert.issuer_name || "Academic Director").replace(/^Office of the Academic Director$/i, "Academic Director")}
+                    </div>
                   </div>
                 </div>
               </div>

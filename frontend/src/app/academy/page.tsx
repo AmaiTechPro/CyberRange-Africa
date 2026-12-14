@@ -75,7 +75,7 @@ export default function AcademyCatalogPage() {
           Explore Academic Tracks &amp; Courses
         </h1>
         <p className="text-xs sm:text-sm text-slate-300 max-w-3xl leading-relaxed">
-          Select an academic discipline below to view enrolled courses, assigned faculty, hands-on network/security labs,
+          Select an academic discipline below to view enrolled courses, hands-on network/security labs,
           and verified certification pathways.
         </p>
 
@@ -124,23 +124,13 @@ export default function AcademyCatalogPage() {
                 <h2 className="text-2xl font-extrabold text-white">{track.title} Track</h2>
                 <p className="text-xs sm:text-sm text-slate-400">{track.description}</p>
               </div>
-              <div className="text-xs text-slate-300 bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2 flex items-center gap-2">
-                <Users className="w-4 h-4 text-emerald-400" />
-                <span>
-                  Lead Faculty:{" "}
-                  <strong className="text-white">
-                    {track.faculty.length > 0
-                      ? track.faculty.map((f) => f.full_name).join(", ")
-                      : "Brian David Amai"}
-                  </strong>
-                </span>
-              </div>
+
             </div>
 
             {track.courses.length === 0 ? (
               <div className="rounded-xl border border-slate-800/80 bg-slate-950/50 p-5 text-xs text-slate-400 flex items-center gap-2.5">
                 <Shield className="w-4 h-4 text-cyan-400" />
-                Curriculum modules for the <strong className="text-slate-200">{track.title}</strong> track are being finalized by assigned department faculty.
+                Curriculum modules for the <strong className="text-slate-200">{track.title}</strong> track are being prepared for active enrollment.
               </div>
             ) : (
               <div className="grid md:grid-cols-2 gap-5">

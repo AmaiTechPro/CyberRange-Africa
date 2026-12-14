@@ -188,22 +188,19 @@ export async function downloadCertificatePDF(cert: CertificateData, verifyUrl: s
     : new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 
   const leftMargin = 26;
-  const instructorName = cert.instructor_name || "Prof. Brian David Amai";
-  const instructorRole = (cert.instructor_role || "Instructor").replace(/^Lead Instructor$/i, "Instructor");
-  drawInstructorSignature(doc, leftMargin, 158, instructorName);
-  doc.setTextColor(248, 250, 252);
+  doc.setTextColor(148, 163, 184);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(10.5);
-  doc.text(instructorName, leftMargin, 164);
-  doc.setTextColor(16, 185, 129);
-  doc.setFontSize(8.8);
-  doc.text(instructorRole, leftMargin, 169.5);
+  doc.setFontSize(8.5);
+  doc.text("CREDENTIAL REGISTRY", leftMargin, 158);
+  doc.setTextColor(52, 211, 153);
+  doc.setFont("courier", "bold");
+  doc.setFontSize(9.5);
+  doc.text(cert.certificate_number, leftMargin, 164.5);
   doc.setTextColor(148, 163, 184);
   doc.setFont("courier", "normal");
   doc.setFontSize(8);
-  doc.text(`Issued: ${issuedDate}`, leftMargin, 176);
-  doc.setTextColor(52, 211, 153);
-  doc.text(`Credential ID: ${cert.certificate_number}`, leftMargin, 181.5);
+  doc.text(`Issued: ${issuedDate}`, leftMargin, 171);
+  doc.text("Automated Lab Verification", leftMargin, 176.5);
 
   try {
     const qrDataUrl = await QRCode.toDataURL(verifyUrl, {
@@ -315,7 +312,7 @@ export function downloadTranscriptPDF(transcript: any) {
     doc.setFontSize(7.8);
     doc.text("COURSE / LAB NAME", 17, y + 5);
     doc.text("DATES (START / END)", 90, y + 5);
-    doc.text("INSTRUCTOR", 132, y + 5);
+    doc.text("AUTHORITY", 132, y + 5);
     doc.text("SCORE", 163, y + 5);
     doc.text("CREDENTIAL", 179, y + 5);
     y += 11;
@@ -337,7 +334,7 @@ export function downloadTranscriptPDF(transcript: any) {
       const cDate = r.completed_at ? new Date(r.completed_at).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit" }) : "—";
       doc.text(`${sDate} / ${cDate}`, 90, y);
 
-      const instLines = doc.splitTextToSize(r.instructor_name || "Prof. Brian David Amai", 28);
+      const instLines = doc.splitTextToSize("CyberRange LC", 28);
       doc.text(instLines, 132, y);
 
       doc.setFont("courier", "bold");

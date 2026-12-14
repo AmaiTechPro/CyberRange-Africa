@@ -7,6 +7,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from jose import JWTError, jwt
 from pydantic import BaseModel
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +20,7 @@ from app.models.domain import (
     Certificate,
     LabSession,
     PaymentTransaction,
+    PromoVoucher,
     LabTemplate,
     TrackInstructorAssignment,
     User,
@@ -36,8 +38,8 @@ PLAN_CATALOG = {
         "usd": 0,
         "monthly_compute_minutes": 15,
         "highlights": [
-            "15 minutes/month of live lab container compute (trial preview)",
-            "Introductory modules across all Academic Tracks",
+            "Introductory theory modules & conceptual lessons across all 5 domains",
+            "Interactive sandbox lab preview & knowledge-check quizzes",
             "Leaderboard XP & watermarked certificate preview",
         ],
     },
@@ -50,7 +52,7 @@ PLAN_CATALOG = {
         "monthly_compute_minutes": 0,
         "highlights": [
             "Unlocks 1 earned Lab or Course Certificate permanently",
-            "Official high-res PDF download with calligraphic signatures",
+            "Official high-res PDF download issued by CyberRange Learning Center",
             "Permanent public /verify/{id} credential URL & LinkedIn badge",
         ],
     },
@@ -62,8 +64,8 @@ PLAN_CATALOG = {
         "usd": 15,
         "monthly_compute_minutes": 900,
         "highlights": [
-            "15 hours of dedicated lab container compute (60-day window)",
-            "Full access to 1 chosen Academic Track & all labs",
+            "Complete access to all theory modules, quizzes & guided labs in 1 chosen track",
+            "60-day full-track mastery window with automated practical grading",
             "All Lab & Master Course PDF Certificates unlocked for that track",
         ],
     },
@@ -75,9 +77,9 @@ PLAN_CATALOG = {
         "usd": 20,
         "monthly_compute_minutes": 3600,
         "highlights": [
-            "60 hours/month of container compute across ALL Academic Tracks",
+            "Unlimited access to all 5 Academic Tracks (Networking, Security, Automation, Cloud & AI/ML)",
             "Multi-node topologies, Troubleshooting & Capstone Labs",
-            "Unlimited PDF Certificates + Lead Instructor review",
+            "Unlimited official PDF Certificates + automated rubric verification",
         ],
     },
     "pro_quarterly": {
@@ -88,9 +90,9 @@ PLAN_CATALOG = {
         "usd": 52,
         "monthly_compute_minutes": 3600,
         "highlights": [
-            "Save 13% — 60 hours/month compute for 90 days",
+            "Save 13% — 90 days of unrestricted access across all 5 Academic Tracks",
             "All Academic Tracks, Capstone Labs & Priority Container Queue",
-            "Unlimited PDF Certificates + Lead Instructor sign-off",
+            "Unlimited official PDF Certificates + priority sandbox queue",
         ],
     },
     "cohort_seat": {
@@ -101,7 +103,7 @@ PLAN_CATALOG = {
         "usd": 12,
         "monthly_compute_minutes": 3600,
         "highlights": [
-            "60 hours/month compute + scheduled cohort exam windows",
+            "Full multi-domain curriculum access + scheduled cohort exam windows",
             "Dedicated Instructor Console grading & bulk verification",
             "Institutional credential badge & cohort analytics",
         ],
@@ -159,6 +161,78 @@ class CheckoutInitRequest(BaseModel):
     currency: str = "KES"  # KES or USD
     certificate_id: Optional[UUID] = None
     track_slug: Optional[str] = None
+    voucher_code: Optional[str] = None
+
+
+class VoucherValidateRequest(BaseModel):
+    code: str
+    product_code: str
+    currency: str = "KES"
+    track_slug: Optional[str] = None
+
+
+async def _evaluate_voucher(
+    db: AsyncSession,
+    raw_code: Optional[str],
+    product_code: str,
+    currency: str,
+    track_slug: Optional[str] = None,
+) -> tuple[Optional[PromoVoucher], float, float, str]:
+    product = PLAN_CATALOG.get(product_code)
+    if not product or product_code == "explorer":
+        raise HTTPException(status_code=400, detail="Invalid purchasable product selected.")
+
+    curr = currency.upper() if currency else "KES"
+    if curr not in ("KES", "USD"):
+        curr = "KES"
+
+    original_major = float(product["kes"] if curr == "KES" else product["usd"])
+    if not raw_code or not raw_code.strip():
+        return None, original_major, 0.0, ""
+
+    norm_code = raw_code.strip().upper()
+    voucher = (
+        await db.execute(select(PromoVoucher).where(PromoVoucher.code == norm_code))
+    ).scalar_one_or_none()
+
+    if not voucher or not voucher.is_active:
+        raise HTTPException(status_code=400, detail="Invalid or inactive promo voucher code.")
+
+    if voucher.expires_at and voucher.expires_at < datetime.utcnow():
+        raise HTTPException(status_code=400, detail="This promo voucher has expired.")
+
+    if voucher.max_uses is not None and int(voucher.used_count or 0) >= int(voucher.max_uses):
+        raise HTTPException(status_code=400, detail="This promo voucher has reached its redemption limit.")
+
+    scope = (voucher.target_scope or "all").strip().lower()
+    norm_track = (track_slug or "").strip().lower()
+    plan_scopes = {"track_pass", "pro_monthly", "pro_quarterly", "cert_unlock"}
+
+    if scope != "all":
+        if scope in plan_scopes:
+            if product_code != scope:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Voucher {norm_code} applies only to {PLAN_CATALOG[scope]['name']}.",
+                )
+        else:
+            # Specific track scope (e.g. 'networking', 'cybersecurity', 'automation', 'cloud', 'ai_ml')
+            if product_code != "track_pass" or norm_track != scope:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Voucher {norm_code} applies only to the {scope.replace('_', ' ').title()} Track Pass.",
+                )
+
+    if voucher.discount_type == "percent":
+        pct = max(0, min(100, int(voucher.percent_off or 0)))
+        discount_major = round(original_major * (pct / 100.0), 2)
+        label = f"{pct}% OFF"
+    else:
+        fixed_val = float(voucher.fixed_amount_kes if curr == "KES" else voucher.fixed_amount_usd)
+        discount_major = min(original_major, max(0.0, fixed_val))
+        label = f"KES {int(discount_major):,} OFF" if curr == "KES" else f"${discount_major:g} OFF"
+
+    return voucher, original_major, discount_major, label
 
 
 async def _fulfill_transaction(db: AsyncSession, tx: PaymentTransaction, gateway_payload: dict) -> None:
@@ -204,6 +278,13 @@ async def _fulfill_transaction(db: AsyncSession, tx: PaymentTransaction, gateway
             update(Certificate).where(Certificate.user_id == user.id).values(is_unlocked=True)
         )
 
+    if getattr(tx, "voucher_code", None):
+        v_obj = (
+            await db.execute(select(PromoVoucher).where(PromoVoucher.code == tx.voucher_code))
+        ).scalar_one_or_none()
+        if v_obj:
+            v_obj.used_count = int(v_obj.used_count or 0) + 1
+
     db.add(
         AuditLog(
             user_id=user.id,
@@ -213,6 +294,8 @@ async def _fulfill_transaction(db: AsyncSession, tx: PaymentTransaction, gateway
                 "product_code": tx.product_code,
                 "currency": tx.currency,
                 "amount_minor": tx.amount_minor,
+                "voucher_code": getattr(tx, "voucher_code", None),
+                "discount_minor": getattr(tx, "discount_minor", 0),
             },
         )
     )
@@ -289,13 +372,53 @@ async def get_billing_entitlement(
 @router.get("/plans")
 async def list_billing_plans(
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    authorization: Optional[str] = Header(default=None),
 ):
-    entitlement = await get_user_compute_usage(db, user)
+    entitlement = None
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+        try:
+            payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+            user_id = payload.get("sub")
+            if user_id:
+                user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+                if user and getattr(user, "is_active", True):
+                    entitlement = await get_user_compute_usage(db, user)
+        except JWTError:
+            entitlement = None
+
     return {
         "plans": list(PLAN_CATALOG.values()),
         "entitlement": entitlement,
         "paystack_configured": bool(settings.PAYSTACK_SECRET_KEY),
+    }
+
+
+@router.post("/vouchers/validate")
+async def validate_promo_voucher(
+    payload: VoucherValidateRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    curr = payload.currency.upper() if payload.currency else "KES"
+    if curr not in ("KES", "USD"):
+        curr = "KES"
+    voucher, original_major, discount_major, label = await _evaluate_voucher(
+        db, payload.code, payload.product_code, curr, payload.track_slug
+    )
+    if not voucher:
+        raise HTTPException(status_code=400, detail="Enter a promo voucher code.")
+    final_major = max(0.0, round(original_major - discount_major, 2))
+    return {
+        "valid": True,
+        "code": voucher.code,
+        "description": voucher.description,
+        "target_scope": voucher.target_scope,
+        "discount_type": voucher.discount_type,
+        "discount_label": label,
+        "currency": curr,
+        "original_major": original_major,
+        "discount_major": discount_major,
+        "final_major": final_major,
     }
 
 
@@ -314,8 +437,12 @@ async def initialize_checkout(
     if curr not in ("KES", "USD"):
         curr = "KES"
 
-    major_amount = product["kes"] if curr == "KES" else product["usd"]
-    amount_minor = int(major_amount * 100)
+    voucher, original_major, discount_major, discount_label = await _evaluate_voucher(
+        db, payload.voucher_code, payload.product_code, curr, payload.track_slug
+    )
+    final_major = max(0.0, round(original_major - discount_major, 2))
+    amount_minor = int(round(final_major * 100))
+    discount_minor = int(round(discount_major * 100))
     reference = f"CR-{datetime.utcnow().strftime('%Y%m%d')}-{secrets.token_hex(5).upper()}"
 
     attributed_instructor_id = None
@@ -343,6 +470,8 @@ async def initialize_checkout(
         target_certificate_id=payload.certificate_id,
         target_track_slug=payload.track_slug,
         instructor_id=attributed_instructor_id,
+        voucher_code=voucher.code if voucher else None,
+        discount_minor=discount_minor,
         status="pending",
     )
     db.add(tx)
@@ -350,6 +479,25 @@ async def initialize_checkout(
 
     origin = request.headers.get("origin") or settings.FRONTEND_PUBLIC_URL
     callback_url = f"{origin}/pricing?reference={reference}"
+
+    # 100% Free Voucher Instant Activation (no Paystack gateway charge needed when total is 0)
+    if amount_minor == 0 and voucher:
+        await _fulfill_transaction(
+            db,
+            tx,
+            {
+                "mode": "voucher_100_percent_activation",
+                "voucher_code": voucher.code,
+                "discount_label": discount_label,
+            },
+        )
+        await db.commit()
+        return {
+            "mode": "voucher_free_instant",
+            "reference": reference,
+            "authorization_url": callback_url,
+            "message": f"{product['name']} activated immediately with promo voucher {voucher.code} ({discount_label})!",
+        }
 
     # Live Paystack Checkout when secret key is configured
     if settings.PAYSTACK_SECRET_KEY:
@@ -371,6 +519,8 @@ async def initialize_checkout(
                         "product_code": payload.product_code,
                         "certificate_id": str(payload.certificate_id) if payload.certificate_id else None,
                         "track_slug": payload.track_slug,
+                        "voucher_code": voucher.code if voucher else None,
+                        "discount_minor": discount_minor,
                     },
                 },
             )

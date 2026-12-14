@@ -122,6 +122,7 @@ export function NetworkDesignStudio() {
     tier_name: string;
   } | null>(null);
   const [quotaModalMsg, setQuotaModalMsg] = useState<string | null>(null);
+  const [studioAlertDismissed, setStudioAlertDismissed] = useState(false);
   const [activePodSession, setActivePodSession] = useState<any | null>(null);
   const [terminatingPod, setTerminatingPod] = useState<boolean>(false);
   const [consoleOpen, setConsoleOpen] = useState<boolean>(false);
@@ -159,7 +160,7 @@ export function NetworkDesignStudio() {
     if (!activePodSession) return;
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
-      e.returnValue = "You have an active lab pod consuming compute minutes. Terminate or resume it before leaving.";
+      e.returnValue = "You have an active lab workspace running. Save your configuration before leaving.";
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
@@ -173,7 +174,7 @@ export function NetworkDesignStudio() {
         setQuotaInfo(ent);
         if (!ent.is_unlimited && Number(ent.remaining_minutes) <= 0) {
           setQuotaModalMsg(
-            `You have 0 compute minutes remaining on your ${ent.tier_name || "Explorer"} plan. Upgrade your plan to provision live IOS-XE nodes or open CLI consoles.`
+            `Your ${ent.tier_name || "Explorer"} sandbox preview limit has been reached. Upgrade your plan to provision live multi-node topologies and CLI consoles.`
           );
           return false;
         }
@@ -680,7 +681,7 @@ export function NetworkDesignStudio() {
     if (!hasBalance) return;
 
     setBusy(true);
-    setStatusLog(`Checking compute balance & connecting IOS-XE CLI console for ${nodeLabel}...`);
+    setStatusLog(`Connecting interactive CLI console for ${nodeLabel}...`);
     try {
       const topoId = await ensureBackendTopology();
       await api.post(`/design-studio/topologies/${topoId}/provision`);
@@ -717,7 +718,7 @@ export function NetworkDesignStudio() {
       }
     } catch (err: any) {
       if (err?.response?.status === 402) {
-        setQuotaModalMsg(err.response?.data?.detail || "Monthly lab compute limit reached.");
+        setQuotaModalMsg("Upgrade your plan to unlock extended multi-node lab environments.");
       } else {
         setStatusLog(`Console error for ${nodeLabel}: ${err?.response?.data?.detail || err.message}`);
       }
@@ -998,6 +999,38 @@ export function NetworkDesignStudio() {
       </div>
 
       <PlanLimitModal message={quotaModalMsg} onClose={() => setQuotaModalMsg(null)} />
+      {!studioAlertDismissed && quotaInfo && !quotaInfo.is_unlimited && quotaInfo.quota_minutes > 0 && (quotaInfo.remaining_minutes / quotaInfo.quota_minutes) <= 0.2 && (
+        <div className="fixed bottom-5 right-5 z-50 max-w-md w-[calc(100vw-2.5rem)] rounded-2xl border border-amber-500/50 bg-slate-900/95 p-4 shadow-2xl backdrop-blur-md text-slate-100">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-300 flex items-center justify-center shrink-0 font-bold text-xs">
+              !
+            </div>
+            <div className="flex-1 space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                Workspace Allowance Reminder
+              </div>
+              <p className="text-xs leading-relaxed text-slate-200">
+                You have used most of your {quotaInfo.tier_name} sandbox lab allowance. Upgrade anytime for extended multi-node topologies.
+              </p>
+              <div className="flex items-center gap-2 pt-0.5">
+                <a
+                  href="/pricing"
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition"
+                >
+                  Upgrade Plan
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setStudioAlertDismissed(true)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Compute Balance & Active Pod Lifecycle Guard Bar */}
       {(!compactTopBar || activePodSession) && (
@@ -1012,8 +1045,8 @@ export function NetworkDesignStudio() {
               }`}
             >
               {quotaInfo.is_unlimited
-                ? `Compute Quota: Unlimited (${quotaInfo.tier_name})`
-                : `Compute Balance: ${quotaInfo.remaining_minutes}m / ${quotaInfo.quota_minutes}m left (${quotaInfo.tier_name})`}
+                ? `Workspace Access: Full (${quotaInfo.tier_name})`
+                : `Workspace Tier: ${quotaInfo.tier_name}`}
             </span>
           )}
           {activePodSession ? (

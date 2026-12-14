@@ -59,20 +59,21 @@ function NavbarContent() {
   const [activateSuccess, setActivateSuccess] = useState<any>(null);
   const [sendingVerify, setSendingVerify] = useState(false);
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
+  const [planAlert, setPlanAlert] = useState<{ tierName: string; exhausted: boolean } | null>(null);
 
   const menuRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
   const isPublicPage =
-    pathname === "/" ||
+    (pathname === "/" ||
     pathname === "/login" ||
     pathname === "/register" ||
     pathname === "/forgot-password" ||
     pathname === "/reset-password" ||
     pathname === "/verify-email" ||
-    pathname?.startsWith("/verify/");
+    pathname?.startsWith("/verify/")) || pathname === "/pricing" || pathname?.startsWith("/pricing/") || pathname?.startsWith("/verify") || pathname?.startsWith("/claim") || pathname?.startsWith("/enrol/claim");
 
-  const isClaimPage = pathname?.startsWith("/enrol/claim");
+  const isClaimPage = Boolean(pathname?.startsWith("/enrol/claim") || pathname?.startsWith("/claim"));
 
   useEffect(() => {
     setMenuOpen(false);
@@ -160,6 +161,32 @@ function NavbarContent() {
     }
   };
 
+  useEffect(() => {
+    if (!user || user.role === "admin" || user.role === "instructor") {
+      setPlanAlert(null);
+      return;
+    }
+    api
+      .get("/billing/plans")
+      .then((res) => {
+        const ent = res.data?.entitlement;
+        if (!ent || ent.is_unlimited || !ent.quota_minutes) {
+          setPlanAlert(null);
+          return;
+        }
+        const ratio = Number(ent.remaining_minutes || 0) / Math.max(1, Number(ent.quota_minutes));
+        if (ratio <= 0.2) {
+          setPlanAlert({
+            tierName: ent.tier_name || "Explorer",
+            exhausted: Number(ent.remaining_minutes || 0) <= 0,
+          });
+        } else {
+          setPlanAlert(null);
+        }
+      })
+      .catch(() => {});
+  }, [user, pathname]);
+
   const initials = (user?.full_name || "U")
     .split(" ")
     .filter(Boolean)
@@ -172,11 +199,12 @@ function NavbarContent() {
     { key: "faculty", label: "Faculty & Tracks" },
     { key: "catalog", label: "Course Catalog" },
     { key: "revenue", label: "Revenue & Ledger" },
+    { key: "vouchers", label: "Promo Vouchers" },
     { key: "audit", label: "Security Audit" },
   ];
 
   const needsEmailVerification = Boolean(user && user.email_verified === false);
-  const actionCount = pendingGrants.length + (needsEmailVerification ? 1 : 0);
+  const actionCount = pendingGrants.length + (needsEmailVerification ? 1 : 0) + (planAlert ? 1 : 0);
 
   const handleResendVerificationFromBell = async () => {
     setSendingVerify(true);
@@ -286,7 +314,7 @@ function NavbarContent() {
                         : "text-slate-400 hover:text-slate-100 hover:bg-slate-900"
                     }`}
                   >
-                    {isInstructor ? "Faculty Console" : "Lab Sandbox"}
+                    {isInstructor ? "Faculty Console" : "Learning Workspace"}
                   </Link>
                 </nav>
               )
@@ -329,6 +357,36 @@ function NavbarContent() {
                     </div>
 
                     <div className="max-h-96 overflow-y-auto divide-y divide-slate-800/80">
+                      {planAlert && (
+                        <div className="p-4 bg-emerald-500/5 space-y-2.5">
+                          <div className="flex items-start gap-3">
+                            <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                              <Sparkles className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                                {planAlert.exhausted ? "Sandbox Preview Complete" : "Workspace Allowance Notice"}
+                              </div>
+                              <div className="text-xs font-bold text-white">
+                                {planAlert.exhausted
+                                  ? `Your ${planAlert.tierName} trial lab allowance is complete`
+                                  : `You have used most of your ${planAlert.tierName} lab allowance`}
+                              </div>
+                              <p className="text-[11px] text-slate-300 leading-snug">
+                                Upgrade to an Academic Track Pass or CyberRange Pro for extended multi-node labs and verified certificates.
+                              </p>
+                            </div>
+                          </div>
+                          <Link
+                            href="/pricing"
+                            onClick={() => setNotifOpen(false)}
+                            className="w-full py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] inline-flex items-center justify-center gap-1.5 transition"
+                          >
+                            View Plans &amp; Upgrade
+                          </Link>
+                        </div>
+                      )}
+
                       {needsEmailVerification && (
                         <div className="p-4 bg-amber-500/5 space-y-2.5">
                           <div className="flex items-start gap-3">
@@ -389,7 +447,7 @@ function NavbarContent() {
                                   Enrolment Pass Ready
                                 </span>
                                 <span className="text-[10px] font-mono text-slate-400">
-                                  +{g.bonus_compute_minutes} mins
+                                  Full Lab + Theory Access
                                 </span>
                               </div>
                               <div className="text-xs font-bold text-white truncate">{g.course_title}</div>
@@ -444,7 +502,7 @@ function NavbarContent() {
                         className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-900 transition"
                       >
                         <LayoutDashboard className="w-4 h-4 text-emerald-400" />
-                        <span>{isAdmin ? "Admin Control Plane" : isInstructor ? "Instructor Studio" : "My Learning & Lab Sandbox"}</span>
+                        <span>{isAdmin ? "Admin Control Plane" : isInstructor ? "Instructor Studio" : "My Courses & Lab Workspace"}</span>
                       </Link>
 
                       <Link
@@ -552,7 +610,7 @@ function NavbarContent() {
                     setSelectedGrant(null);
                     router.push(dest);
                   }}
-                  className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs inline-flex items-center justify-center gap-2 transition"
+                  className="w-full py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-400/40 font-extrabold text-xs inline-flex items-center justify-center gap-2 transition"
                 >
                   Open Course Workspace <ArrowRight className="w-4 h-4" />
                 </button>
@@ -567,7 +625,7 @@ function NavbarContent() {
                   <div className="flex justify-between">
                     <span className="text-slate-400">Lab Compute Included:</span>
                     <span className="font-bold text-emerald-400">
-                      +{selectedGrant.bonus_compute_minutes} mins ({Math.round(selectedGrant.bonus_compute_minutes / 60)} hrs)
+                      Full Course, Guided Labs & Certificate Access
                     </span>
                   </div>
                   <div className="flex justify-between">

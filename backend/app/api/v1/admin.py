@@ -1278,3 +1278,265 @@ async def admin_delete_user(
     )
     await db.commit()
     return {"status": "deleted", "email": target_email}
+
+
+class AdminVoucherCreate(BaseModel):
+    code: str
+    description: Optional[str] = None
+    target_scope: str = "all"
+    discount_type: str = "percent"  # percent | fixed
+    percent_off: int = 0
+    fixed_amount_kes: int = 0
+    fixed_amount_usd: int = 0
+    max_uses: Optional[int] = None
+    expires_days: Optional[int] = None
+
+
+class AdminVoucherReissue(BaseModel):
+    expires_days: Optional[int] = 30
+    max_uses: Optional[int] = None
+    percent_off: Optional[int] = None
+    fixed_amount_kes: Optional[int] = None
+    fixed_amount_usd: Optional[int] = None
+
+
+def _serialize_voucher(v):
+    return {
+        "id": str(v.id),
+        "code": v.code,
+        "description": v.description,
+        "target_scope": v.target_scope,
+        "discount_type": v.discount_type,
+        "percent_off": v.percent_off,
+        "fixed_amount_kes": v.fixed_amount_kes,
+        "fixed_amount_usd": v.fixed_amount_usd,
+        "max_uses": v.max_uses,
+        "used_count": v.used_count,
+        "expires_at": v.expires_at.isoformat() if v.expires_at else None,
+        "is_active": v.is_active,
+        "created_at": v.created_at.isoformat() if v.created_at else None,
+    }
+
+
+@router.get("/vouchers")
+async def list_admin_vouchers(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    from app.models.domain import PromoVoucher
+    rows = (
+        await db.execute(select(PromoVoucher).order_by(PromoVoucher.created_at.desc()))
+    ).scalars().all()
+    return {"vouchers": [_serialize_voucher(v) for v in rows]}
+
+
+@router.post("/vouchers")
+async def create_admin_voucher(
+    payload: AdminVoucherCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    from datetime import datetime, timedelta
+    from app.models.domain import PromoVoucher
+
+    clean_code = "".join(ch for ch in (payload.code or "").strip().upper() if ch.isalnum() or ch in ("-", "_"))
+    if len(clean_code) < 3:
+        raise HTTPException(status_code=400, detail="Voucher code must be at least 3 alphanumeric characters.")
+
+    existing = (await db.execute(select(PromoVoucher).where(PromoVoucher.code == clean_code))).scalar_one_or_none()
+    if existing:
+        raise HTTPException(status_code=400, detail=f"Voucher code {clean_code} already exists. Use Reissue on it instead.")
+
+    dtype = payload.discount_type if payload.discount_type in ("percent", "fixed") else "percent"
+    pct = max(1, min(100, int(payload.percent_off or 0))) if dtype == "percent" else 0
+    kes = max(0, int(payload.fixed_amount_kes or 0)) if dtype == "fixed" else 0
+    usd = max(0, int(payload.fixed_amount_usd or 0)) if dtype == "fixed" else 0
+    if dtype == "fixed" and kes <= 0 and usd <= 0:
+        raise HTTPException(status_code=400, detail="Enter a positive KES or USD discount amount.")
+
+    exp_at = None
+    if payload.expires_days and int(payload.expires_days) > 0:
+        exp_at = datetime.utcnow() + timedelta(days=int(payload.expires_days))
+
+    v = PromoVoucher(
+        code=clean_code,
+        description=(payload.description or "").strip() or None,
+        target_scope=(payload.target_scope or "all").strip().lower(),
+        discount_type=dtype,
+        percent_off=pct,
+        fixed_amount_kes=kes,
+        fixed_amount_usd=usd,
+        max_uses=int(payload.max_uses) if (payload.max_uses and int(payload.max_uses) > 0) else None,
+        used_count=0,
+        expires_at=exp_at,
+        is_active=True,
+    )
+    db.add(v)
+    db.add(
+        AuditLog(
+            user_id=current_admin.id,
+            action="ADMIN_VOUCHER_CREATED",
+            resource=f"voucher:{clean_code}",
+            ip_address=request.client.host if request.client else None,
+        )
+    )
+    await db.commit()
+    await db.refresh(v)
+    return {"voucher": _serialize_voucher(v)}
+
+
+@router.post("/vouchers/{voucher_id}/reissue")
+async def reissue_admin_voucher(
+    voucher_id: UUID,
+    payload: AdminVoucherReissue,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    from datetime import datetime, timedelta
+    from app.models.domain import PromoVoucher
+
+    v = (await db.execute(select(PromoVoucher).where(PromoVoucher.id == voucher_id))).scalar_one_or_none()
+    if not v:
+        raise HTTPException(status_code=404, detail="Voucher not found.")
+
+    v.used_count = 0
+    v.is_active = True
+    if payload.expires_days is not None:
+        v.expires_at = datetime.utcnow() + timedelta(days=max(1, int(payload.expires_days))) if int(payload.expires_days) > 0 else None
+    if payload.max_uses is not None:
+        v.max_uses = int(payload.max_uses) if int(payload.max_uses) > 0 else None
+    if payload.percent_off is not None and v.discount_type == "percent":
+        v.percent_off = max(1, min(100, int(payload.percent_off)))
+    if payload.fixed_amount_kes is not None and v.discount_type == "fixed":
+        v.fixed_amount_kes = max(0, int(payload.fixed_amount_kes))
+    if payload.fixed_amount_usd is not None and v.discount_type == "fixed":
+        v.fixed_amount_usd = max(0, int(payload.fixed_amount_usd))
+
+    db.add(
+        AuditLog(
+            user_id=current_admin.id,
+            action="ADMIN_VOUCHER_REISSUED",
+            resource=f"voucher:{v.code}",
+            ip_address=request.client.host if request.client else None,
+        )
+    )
+    await db.commit()
+    await db.refresh(v)
+    return {"voucher": _serialize_voucher(v)}
+
+
+@router.patch("/vouchers/{voucher_id}/toggle")
+async def toggle_admin_voucher(
+    voucher_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    from app.models.domain import PromoVoucher
+    v = (await db.execute(select(PromoVoucher).where(PromoVoucher.id == voucher_id))).scalar_one_or_none()
+    if not v:
+        raise HTTPException(status_code=404, detail="Voucher not found.")
+    v.is_active = not bool(v.is_active)
+    await db.commit()
+    await db.refresh(v)
+    return {"voucher": _serialize_voucher(v)}
+
+
+@router.delete("/vouchers/{voucher_id}")
+async def delete_admin_voucher(
+    voucher_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    from app.models.domain import PromoVoucher
+    v = (await db.execute(select(PromoVoucher).where(PromoVoucher.id == voucher_id))).scalar_one_or_none()
+    if not v:
+        raise HTTPException(status_code=404, detail="Voucher not found.")
+    await db.delete(v)
+    await db.commit()
+    return {"status": "deleted"}
+
+
+class AdminVoucherUpdate(BaseModel):
+    code: Optional[str] = None
+    description: Optional[str] = None
+    target_scope: Optional[str] = None
+    discount_type: Optional[str] = None
+    percent_off: Optional[int] = None
+    fixed_amount_kes: Optional[int] = None
+    fixed_amount_usd: Optional[int] = None
+    max_uses: Optional[int] = None
+    clear_max_uses: bool = False
+    expires_days: Optional[int] = None
+    clear_expiry: bool = False
+    is_active: Optional[bool] = None
+
+
+@router.put("/vouchers/{voucher_id}")
+async def update_admin_voucher(
+    voucher_id: UUID,
+    payload: AdminVoucherUpdate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    from datetime import datetime, timedelta
+    from app.models.domain import PromoVoucher
+
+    v = (await db.execute(select(PromoVoucher).where(PromoVoucher.id == voucher_id))).scalar_one_or_none()
+    if not v:
+        raise HTTPException(status_code=404, detail="Voucher not found.")
+
+    if payload.code is not None:
+        clean_code = "".join(ch for ch in payload.code.strip().upper() if ch.isalnum() or ch in ("-", "_"))
+        if len(clean_code) < 3:
+            raise HTTPException(status_code=400, detail="Voucher code must be at least 3 characters.")
+        if clean_code != v.code:
+            dup = (await db.execute(select(PromoVoucher).where(PromoVoucher.code == clean_code))).scalar_one_or_none()
+            if dup:
+                raise HTTPException(status_code=400, detail=f"Voucher code {clean_code} already exists.")
+            v.code = clean_code
+
+    if payload.description is not None:
+        v.description = payload.description.strip() or None
+    if payload.target_scope is not None:
+        v.target_scope = payload.target_scope.strip().lower() or "all"
+    if payload.discount_type in ("percent", "fixed"):
+        v.discount_type = payload.discount_type
+    if payload.percent_off is not None:
+        v.percent_off = max(0, min(100, int(payload.percent_off)))
+    if payload.fixed_amount_kes is not None:
+        v.fixed_amount_kes = max(0, int(payload.fixed_amount_kes))
+    if payload.fixed_amount_usd is not None:
+        v.fixed_amount_usd = max(0, int(payload.fixed_amount_usd))
+
+    if v.discount_type == "percent" and int(v.percent_off or 0) < 1:
+        raise HTTPException(status_code=400, detail="Percentage discount must be between 1% and 100%.")
+    if v.discount_type == "fixed" and int(v.fixed_amount_kes or 0) <= 0 and int(v.fixed_amount_usd or 0) <= 0:
+        raise HTTPException(status_code=400, detail="Fixed discount must have a positive KES or USD value.")
+
+    if payload.clear_max_uses:
+        v.max_uses = None
+    elif payload.max_uses is not None:
+        v.max_uses = int(payload.max_uses) if int(payload.max_uses) > 0 else None
+
+    if payload.clear_expiry:
+        v.expires_at = None
+    elif payload.expires_days is not None:
+        v.expires_at = datetime.utcnow() + timedelta(days=max(1, int(payload.expires_days))) if int(payload.expires_days) > 0 else None
+
+    if payload.is_active is not None:
+        v.is_active = bool(payload.is_active)
+
+    db.add(
+        AuditLog(
+            user_id=current_admin.id,
+            action="ADMIN_VOUCHER_UPDATED",
+            resource=f"voucher:{v.code}",
+            ip_address=request.client.host if request.client else None,
+        )
+    )
+    await db.commit()
+    await db.refresh(v)
+    return {"voucher": _serialize_voucher(v)}

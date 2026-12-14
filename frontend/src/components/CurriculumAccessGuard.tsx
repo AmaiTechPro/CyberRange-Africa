@@ -121,7 +121,7 @@ export function CurriculumAccessGuard() {
         <p className="text-sm text-slate-300 leading-relaxed">
           Your free <strong className="text-white">Explorer</strong> account includes introductory sections (
           <code className="text-cyan-300">D1-S1</code> &amp; <code className="text-cyan-300">D1-S2</code> / Modules 1–2)
-          and 15 minutes of trial compute. Upgrade to unlock all 55 CCNA sections, troubleshooting tickets, simulators,
+          and an interactive sandbox preview. Upgrade to unlock all curriculum sections, troubleshooting scenarios, simulators,
           capstone labs, and official PDF certificates.
         </p>
 
@@ -131,7 +131,7 @@ export function CurriculumAccessGuard() {
           </div>
           <ul className="space-y-1 text-slate-400 pl-6 list-disc">
             <li>Full access to all curriculum domains, guided labs &amp; NOC troubleshooting tickets</li>
-            <li>15 to 60 hours/month of live multi-node container compute</li>
+            <li>Full access to multi-node practical labs &amp; guided capstones</li>
             <li>Verified PDF certificates with calligraphic signatures &amp; public verification ID</li>
           </ul>
         </div>

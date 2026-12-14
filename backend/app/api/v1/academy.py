@@ -517,9 +517,37 @@ async def list_public_tracks_and_courses(db: AsyncSession = Depends(get_db)):
             .order_by(AcademyCourse.created_at.asc())
         )
     ).scalars().all()
+    all_modules = (await db.execute(select(CourseModule))).scalars().all()
+    published_labs = (
+        await db.execute(select(LabTemplate).where(LabTemplate.is_published.is_(True)))
+    ).scalars().all()
     track_assigns = (await db.execute(select(TrackInstructorAssignment))).scalars().all()
     users = (await db.execute(select(User).where(User.is_active.is_(True)))).scalars().all()
     user_map = {u.id: u for u in users}
+
+    def count_course_modules(course_slug: str) -> int:
+        has_course_col = any(hasattr(m, "course_slug") for m in all_modules)
+        if has_course_col:
+            matched = [m for m in all_modules if getattr(m, "course_slug", None) == course_slug]
+            if matched:
+                return len(matched)
+        if "ccna" in course_slug.lower():
+            return len(all_modules)
+        return 0
+
+    def count_course_labs(course_slug: str, track_slug: str) -> int:
+        has_course_col = any(hasattr(l, "course_slug") for l in published_labs)
+        if has_course_col:
+            matched = [l for l in published_labs if getattr(l, "course_slug", None) == course_slug]
+            if matched:
+                return len(matched)
+        if "ccna" in course_slug.lower():
+            return len(published_labs)
+        cat_matches = [
+            l for l in published_labs
+            if track_slug.split("-")[0] in (l.category.value if hasattr(l.category, "value") else str(l.category)).lower()
+        ]
+        return len(cat_matches)
 
     result = []
     for t in tracks:
@@ -532,6 +560,8 @@ async def list_public_tracks_and_courses(db: AsyncSession = Depends(get_db)):
                 "code": c.code,
                 "description": c.description,
                 "route_path": c.route_path,
+                "module_count": count_course_modules(c.slug),
+                "lab_count": count_course_labs(c.slug, t.slug),
             }
             for c in courses
             if c.track_slug == t.slug
@@ -550,4 +580,4 @@ async def list_public_tracks_and_courses(db: AsyncSession = Depends(get_db)):
             "courses": t_courses,
             "faculty": faculty,
         })
-    return {"tracks": result}
+    return {"tracks": result, "total_published_labs": len(published_labs)}

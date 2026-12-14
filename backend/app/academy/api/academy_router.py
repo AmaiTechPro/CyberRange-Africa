@@ -86,37 +86,58 @@ async def get_domain_curriculum_bundle(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
+    from sqlalchemy import select
     from app.api.v1.billing import user_has_curriculum_access
-    normalized = domain_code.strip().upper()
-    has_access = await user_has_curriculum_access(
-        db, current_user, track_slug="networking", course_slug="ccna-200-301"
-    )
-    if not has_access and normalized not in ("D1", "DOMAIN_1"):
-        raise HTTPException(
-            status_code=402,
-            detail="Explorer preview includes Domain 1 (Sections D1-S1 & D1-S2). Upgrade your plan or redeem a Nexus Pro Solutions pass to unlock Domains 2–6.",
-        )
+
     try:
         bundle = await AcademyService(db).get_domain_bundle(domain_code)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    if not has_access and normalized in ("D1", "DOMAIN_1"):
-        preview_prefixes = ("D1-S1", "D1-S2")
-        def _is_preview(obj):
-            blob = " ".join(
-                str(getattr(obj, k, "") or "")
-                for k in ("section_code", "code", "lesson_code", "slug", "id")
-            ).upper()
-            return any(p in blob for p in preview_prefixes)
+    res = await db.execute(select(AcademyDomain).where(AcademyDomain.code == bundle.domain.code))
+    domain_row = res.scalar_one_or_none()
+    track_slug = getattr(domain_row, "track_slug", None) or "networking"
+    course_slug = getattr(domain_row, "course_slug", None)
+    is_preview_domain = bool(
+        getattr(domain_row, "is_free_preview_domain", False)
+        or getattr(bundle.domain, "display_order", 99) == 1
+    )
+    preview_limit = max(0, int(getattr(domain_row, "free_preview_lessons", 2) or 0))
 
-        bundle.lessons = [x for x in (bundle.lessons or []) if _is_preview(x)]
-        bundle.guided_labs = [x for x in (bundle.guided_labs or []) if _is_preview(x)]
-        bundle.troubleshooting_labs = [x for x in (bundle.troubleshooting_labs or []) if _is_preview(x)]
-        bundle.flashcards = [x for x in (bundle.flashcards or []) if _is_preview(x)]
-        bundle.knowledge_checks = [x for x in (bundle.knowledge_checks or []) if _is_preview(x)]
-        bundle.interview_questions = [x for x in (bundle.interview_questions or []) if _is_preview(x)]
-        bundle.cheat_sheets = [x for x in (bundle.cheat_sheets or []) if _is_preview(x)]
+    if await user_has_curriculum_access(db, current_user, track_slug=track_slug, course_slug=course_slug):
+        return bundle
+
+    if not is_preview_domain or preview_limit <= 0:
+        raise HTTPException(
+            status_code=402,
+            detail="Explorer free preview unlocks introductory lessons in the first domain. Upgrade your plan or redeem an access pass to unlock all modules and practical labs.",
+        )
+
+    ordered_lessons = sorted(bundle.lessons or [], key=lambda x: getattr(x, "display_order", 0))
+    allowed_lessons = ordered_lessons[:preview_limit]
+    allowed_lesson_ids = {getattr(x, "id", None) for x in allowed_lessons}
+    allowed_objective_ids = {
+        getattr(x, "objective_id", None)
+        for x in allowed_lessons
+        if getattr(x, "objective_id", None) is not None
+    }
+
+    def _in_preview(item) -> bool:
+        lid = getattr(item, "lesson_id", None)
+        if lid is not None:
+            return lid in allowed_lesson_ids
+        oid = getattr(item, "objective_id", None)
+        if oid is not None and allowed_objective_ids:
+            return oid in allowed_objective_ids
+        return getattr(item, "display_order", 999) <= preview_limit
+
+    bundle.lessons = allowed_lessons
+    bundle.guided_labs = [x for x in (bundle.guided_labs or []) if _in_preview(x)]
+    bundle.troubleshooting_labs = [x for x in (bundle.troubleshooting_labs or []) if _in_preview(x)]
+    bundle.flashcards = [x for x in (bundle.flashcards or []) if _in_preview(x)]
+    bundle.knowledge_checks = [x for x in (bundle.knowledge_checks or []) if _in_preview(x)]
+    bundle.interview_questions = [x for x in (bundle.interview_questions or []) if _in_preview(x)]
+    bundle.cheat_sheets = [x for x in (bundle.cheat_sheets or []) if _in_preview(x)]
     return bundle
 
 

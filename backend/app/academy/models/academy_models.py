@@ -33,6 +33,10 @@ class AcademyDomain(Base):
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     display_order: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     is_published: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    track_slug: Mapped[str] = mapped_column(String(80), default="networking", nullable=False)
+    course_slug: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    is_free_preview_domain: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    free_preview_lessons: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     objectives: Mapped[List["AcademyLearningObjective"]] = relationship(

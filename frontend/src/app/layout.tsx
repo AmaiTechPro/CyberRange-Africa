@@ -5,8 +5,8 @@ import Navbar from "@/components/Navbar";
 import { CurriculumAccessGuard } from "@/components/CurriculumAccessGuard";
 
 export const metadata: Metadata = {
-  title: "CyberRange Learning Center | Global Cloud Networking & Cybersecurity Labs",
-  description: "Browser-based ephemeral labs for Networking, Cybersecurity, Linux, DevOps, and SOC Analysts across Africa.",
+  title: "CyberRange Learning Center | Networking, Cybersecurity, Automation, Cloud & AI/ML Academy",
+  description: "Structured courses, architectural theory, interactive assessments, and browser-based cloud labs across Enterprise Networking, Cybersecurity, Automation, Cloud Native, and AI & Machine Learning."
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

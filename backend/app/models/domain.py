@@ -290,6 +290,8 @@ class PaymentTransaction(Base):
     target_certificate_id = Column(UUID(as_uuid=True), nullable=True)
     target_track_slug = Column(String(120), nullable=True)
     instructor_id = Column(UUID(as_uuid=True), nullable=True)
+    voucher_code = Column(String(64), nullable=True)
+    discount_minor = Column(Integer, default=0, nullable=False)
     status = Column(String(32), default="pending", nullable=False)  # pending, success, failed
     gateway_response = Column(JSON, default=dict, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
@@ -339,4 +341,23 @@ class AccountActionToken(Base):
     token_hash = Column(String(128), unique=True, index=True, nullable=False)
     expires_at = Column(DateTime, nullable=False)
     used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class PromoVoucher(Base):
+    __tablename__ = "promo_vouchers"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    code = Column(String(64), unique=True, index=True, nullable=False)
+    description = Column(String(255), nullable=True)
+    # 'all', 'track_pass', 'pro_monthly', 'pro_quarterly', 'cert_unlock', or specific track slug ('networking', 'cybersecurity', 'automation', 'cloud', 'ai_ml')
+    target_scope = Column(String(80), default="all", nullable=False)
+    discount_type = Column(String(16), default="percent", nullable=False)  # 'percent' | 'fixed'
+    percent_off = Column(Integer, default=0, nullable=False)
+    fixed_amount_kes = Column(Integer, default=0, nullable=False)
+    fixed_amount_usd = Column(Integer, default=0, nullable=False)
+    max_uses = Column(Integer, nullable=True)
+    used_count = Column(Integer, default=0, nullable=False)
+    expires_at = Column(DateTime, nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

@@ -397,7 +397,7 @@ function ProfileHubContent() {
                     <tr className="border-b border-slate-800 text-slate-400 uppercase">
                       <th className="py-2.5 pr-4">Lab / Course Title</th>
                       <th className="py-2.5 px-3">Track</th>
-                      <th className="py-2.5 px-3">Instructor</th>
+                      <th className="py-2.5 px-3">Issuing Authority</th>
                       <th className="py-2.5 px-3">Started</th>
                       <th className="py-2.5 px-3">Completed</th>
                       <th className="py-2.5 px-3">Score</th>
@@ -409,7 +409,7 @@ function ProfileHubContent() {
                       <tr key={r.session_id} className="text-slate-200">
                         <td className="py-3 pr-4 font-semibold">{r.title}</td>
                         <td className="py-3 px-3 uppercase text-slate-400">{r.category}</td>
-                        <td className="py-3 px-3 text-slate-300">{r.instructor_name || "Prof. Brian David Amai"}</td>
+                        <td className="py-3 px-3 text-slate-300">CyberRange Learning Center</td>
                         <td className="py-3 px-3 text-slate-400">{r.started_at ? new Date(r.started_at).toLocaleDateString() : "—"}</td>
                         <td className="py-3 px-3 text-slate-400">{r.completed_at ? new Date(r.completed_at).toLocaleDateString() : "—"}</td>
                         <td className="py-3 px-3 font-mono">{r.score}/{r.max_points}</td>
@@ -453,14 +453,14 @@ function ProfileHubContent() {
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-300 font-semibold">Monthly Container Compute Used</span>
                 <span className="font-mono text-emerald-400">
-                  {ent.used_minutes} / {ent.quota_minutes} mins ({ent.remaining_minutes} mins remaining)
+                  {ent.is_unlimited || ent.plan_tier === "pro" ? "All 5 Academic Tracks Unlocked" : "Foundational Preview + Active Course Grants"}
                 </span>
               </div>
               <div className="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
                 <div
                   className="h-full bg-emerald-500 transition-all"
                   style={{
-                    width: `${Math.min(100, Math.round((ent.used_minutes / Math.max(1, ent.quota_minutes)) * 100))}%`,
+                    width: `${ent.is_unlimited || ent.plan_tier === "pro" ? 100 : 35}%`,
                   }}
                 />
               </div>
