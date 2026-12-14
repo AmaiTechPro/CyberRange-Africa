@@ -66,7 +66,12 @@ async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends
             detail="Your Instructor access has been declined or suspended by the Platform Administrator.",
         )
 
-    token = create_access_token(subject=str(user.id), role=user.role.value)
+    user.session_version = int(getattr(user, "session_version", 1) or 1) + 1
+    token = create_access_token(
+        subject=str(user.id),
+        role=user.role.value,
+        session_version=user.session_version,
+    )
     db.add(AuditLog(
         user_id=user.id,
         action="USER_LOGIN",

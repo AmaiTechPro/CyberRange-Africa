@@ -47,6 +47,7 @@ class User(Base):
     plan_expires_at = Column(DateTime, nullable=True)
     unlocked_tracks = Column(JSON, default=list, nullable=False)
     bonus_compute_minutes = Column(Integer, default=0, nullable=False)
+    session_version = Column(Integer, default=1, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     sessions = relationship("LabSession", back_populates="user")
@@ -291,3 +292,37 @@ class PaymentTransaction(Base):
     gateway_response = Column(JSON, default=dict, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     paid_at = Column(DateTime, nullable=True)
+
+
+class NexusEnrolmentGrant(Base):
+    __tablename__ = "nexus_enrolment_grants"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    external_order_id = Column(String(120), unique=True, nullable=False, index=True)
+    token_hash = Column(String(128), unique=True, nullable=False, index=True)
+    allowed_email = Column(String(255), nullable=False, index=True)
+    student_full_name = Column(String(150), nullable=True)
+    course_slug = Column(String(120), nullable=False, default="ccna-200-301", index=True)
+    track_slug = Column(String(120), nullable=False, default="networking", index=True)
+    grant_tier = Column(String(32), nullable=False, default="track_pass")
+    duration_days = Column(Integer, nullable=False, default=90)
+    bonus_compute_minutes = Column(Integer, nullable=False, default=900)
+    status = Column(String(32), nullable=False, default="pending", index=True)  # pending | claimed | revoked | expired
+    claimed_by_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    claimed_at = Column(DateTime, nullable=True)
+    expires_at = Column(DateTime, nullable=False)
+    metadata_json = Column(JSON, default=dict, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class NexusClaimAuditLog(Base):
+    __tablename__ = "nexus_claim_audit_logs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    grant_id = Column(UUID(as_uuid=True), ForeignKey("nexus_enrolment_grants.id"), nullable=True, index=True)
+    attempted_by_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    attempted_email = Column(String(255), nullable=True)
+    event_type = Column(String(64), nullable=False, index=True)
+    ip_address = Column(String(64), nullable=True)
+    details_json = Column(JSON, default=dict, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)

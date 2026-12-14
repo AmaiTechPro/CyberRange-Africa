@@ -163,6 +163,16 @@ async def get_academy_overview(db: AsyncSession = Depends(get_db), user: User = 
 
 @router.get("/modules/{module_number}")
 async def get_module_detail(module_number: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.api.v1.billing import user_has_curriculum_access
+    if module_number > 2:
+        has_access = await user_has_curriculum_access(
+            db, user, track_slug="networking", course_slug="ccna-200-301"
+        )
+        if not has_access:
+            raise HTTPException(
+                status_code=402,
+                detail="Explorer preview covers Modules 1–2. Upgrade to Track Pass, CyberRange Pro, or redeem a Nexus Pro Solutions pass to unlock the full curriculum.",
+            )
     mod = (await db.execute(select(CourseModule).where(CourseModule.module_number == module_number))).scalars().first()
     if not mod:
         raise HTTPException(status_code=404, detail="Module not found")
@@ -274,6 +284,9 @@ async def submit_module_quiz(module_number: int, payload: QuizSubmitPayload, db:
 
 @router.get("/troubleshooting")
 async def list_troubleshooting_labs(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.api.v1.billing import user_has_curriculum_access
+    if not await user_has_curriculum_access(db, user, track_slug="networking", course_slug="ccna-200-301"):
+        raise HTTPException(status_code=402, detail="Troubleshooting NOC tickets require Track Pass, CyberRange Pro, or a Nexus Pro Solutions enrolment.")
     all_labs = (await db.execute(select(LabTemplate).where(LabTemplate.is_published == True).order_by(LabTemplate.slug))).scalars().all()
     completed_ids = {
         s.template_id for s in (
@@ -289,6 +302,9 @@ async def list_troubleshooting_labs(db: AsyncSession = Depends(get_db), user: Us
 
 @router.get("/capstone")
 async def get_enterprise_capstone(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.api.v1.billing import user_has_curriculum_access
+    if not await user_has_curriculum_access(db, user, track_slug="networking", course_slug="ccna-200-301"):
+        raise HTTPException(status_code=402, detail="Enterprise Capstone verification requires Track Pass, CyberRange Pro, or a Nexus Pro Solutions enrolment.")
     cap = (await db.execute(select(LabTemplate).where(LabTemplate.slug == "ccna-final-enterprise-capstone"))).scalars().first()
     if not cap:
         raise HTTPException(status_code=404, detail="Capstone not found")

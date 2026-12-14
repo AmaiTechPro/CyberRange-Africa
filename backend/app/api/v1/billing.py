@@ -218,6 +218,74 @@ async def _fulfill_transaction(db: AsyncSession, tx: PaymentTransaction, gateway
     )
 
 
+
+
+async def user_has_curriculum_access(
+    db: AsyncSession,
+    user: User,
+    track_slug: str | None = "networking",
+    course_slug: str | None = None,
+) -> bool:
+    if user.role in (UserRole.ADMIN, UserRole.INSTRUCTOR):
+        return True
+    tier = get_effective_tier(user)
+    if tier in ("pro_monthly", "pro_quarterly", "cohort_seat"):
+        return True
+    unlocked = {str(t).strip().lower() for t in (getattr(user, "unlocked_tracks", None) or [])}
+    if track_slug and track_slug.strip().lower() in unlocked:
+        return True
+    if "all" in unlocked:
+        return True
+    from app.models.domain import StudentCourseEnrollment, AcademyCourse
+    if course_slug:
+        enr = (
+            await db.execute(
+                select(StudentCourseEnrollment).where(
+                    StudentCourseEnrollment.user_id == user.id,
+                    StudentCourseEnrollment.course_slug == course_slug,
+                )
+            )
+        ).scalar_one_or_none()
+        if enr:
+            return True
+    if track_slug:
+        # Check if user is enrolled in any course belonging to this track
+        enr_track = (
+            await db.execute(
+                select(StudentCourseEnrollment)
+                .join(AcademyCourse, AcademyCourse.slug == StudentCourseEnrollment.course_slug)
+                .where(
+                    StudentCourseEnrollment.user_id == user.id,
+                    AcademyCourse.track_slug == track_slug.strip().lower(),
+                )
+            )
+        ).scalars().first()
+        if enr_track:
+            return True
+    return False
+
+
+@router.get("/entitlement")
+async def get_billing_entitlement(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    from app.models.domain import StudentCourseEnrollment
+    usage = await get_user_compute_usage(db, user)
+    enrs = (
+        await db.execute(
+            select(StudentCourseEnrollment.course_slug).where(StudentCourseEnrollment.user_id == user.id)
+        )
+    ).scalars().all()
+    tier = usage["effective_tier"]
+    is_global_pro = usage["is_unlimited"] or tier in ("pro_monthly", "pro_quarterly", "cohort_seat")
+    return {
+        **usage,
+        "enrolled_courses": list(enrs),
+        "has_global_curriculum_access": is_global_pro,
+    }
+
+
 @router.get("/plans")
 async def list_billing_plans(
     db: AsyncSession = Depends(get_db),

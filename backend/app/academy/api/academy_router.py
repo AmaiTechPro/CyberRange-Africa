@@ -86,10 +86,38 @@ async def get_domain_curriculum_bundle(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
+    from app.api.v1.billing import user_has_curriculum_access
+    normalized = domain_code.strip().upper()
+    has_access = await user_has_curriculum_access(
+        db, current_user, track_slug="networking", course_slug="ccna-200-301"
+    )
+    if not has_access and normalized not in ("D1", "DOMAIN_1"):
+        raise HTTPException(
+            status_code=402,
+            detail="Explorer preview includes Domain 1 (Sections D1-S1 & D1-S2). Upgrade your plan or redeem a Nexus Pro Solutions pass to unlock Domains 2–6.",
+        )
     try:
-        return await AcademyService(db).get_domain_bundle(domain_code)
+        bundle = await AcademyService(db).get_domain_bundle(domain_code)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    if not has_access and normalized in ("D1", "DOMAIN_1"):
+        preview_prefixes = ("D1-S1", "D1-S2")
+        def _is_preview(obj):
+            blob = " ".join(
+                str(getattr(obj, k, "") or "")
+                for k in ("section_code", "code", "lesson_code", "slug", "id")
+            ).upper()
+            return any(p in blob for p in preview_prefixes)
+
+        bundle.lessons = [x for x in (bundle.lessons or []) if _is_preview(x)]
+        bundle.guided_labs = [x for x in (bundle.guided_labs or []) if _is_preview(x)]
+        bundle.troubleshooting_labs = [x for x in (bundle.troubleshooting_labs or []) if _is_preview(x)]
+        bundle.flashcards = [x for x in (bundle.flashcards or []) if _is_preview(x)]
+        bundle.knowledge_checks = [x for x in (bundle.knowledge_checks or []) if _is_preview(x)]
+        bundle.interview_questions = [x for x in (bundle.interview_questions or []) if _is_preview(x)]
+        bundle.cheat_sheets = [x for x in (bundle.cheat_sheets or []) if _is_preview(x)]
+    return bundle
 
 
 @academy_router.post("/objectives", response_model=LearningObjectiveRead)

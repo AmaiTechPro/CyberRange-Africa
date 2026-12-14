@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     PAYSTACK_SECRET_KEY: str = ""
     PAYSTACK_PUBLIC_KEY: str = ""
     FRONTEND_PUBLIC_URL: str = "http://172.198.71.134"
+    NEXUS_PROVISIONING_SECRET: str = "CHANGE_ME_NEXUS_HMAC_SECRET_2026"
 
     class Config:
         env_file = ".env"

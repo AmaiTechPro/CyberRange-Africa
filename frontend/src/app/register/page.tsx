@@ -1,8 +1,8 @@
 // frontend/src/app/register/page.tsx
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
 
@@ -13,8 +13,12 @@ const FALLBACK_TRACKS = [
   { slug: "network-automation", title: "Network Automation", description: "Python NetDevOps, RESTCONF/NETCONF, YANG & Ansible" },
 ];
 
-export default function RegisterPage() {
+function RegisterForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = searchParams?.get("next") || "";
+  const loginRedirect = nextPath && nextPath.startsWith("/") ? `/login?next=${encodeURIComponent(nextPath)}` : "/login";
+
   const [tracks, setTracks] = useState(FALLBACK_TRACKS);
   const [form, setForm] = useState({
     full_name: "",
@@ -60,9 +64,9 @@ export default function RegisterPage() {
         setNotice(
           "Account created! Your Instructor application and requested tracks have been forwarded to the Platform Administrator for review. You may sign in as a Student while approval is pending."
         );
-        setTimeout(() => router.push("/login"), 2800);
+        setTimeout(() => router.push(loginRedirect), 2800);
       } else {
-        router.push("/login");
+        router.push(loginRedirect);
       }
     } catch (err: any) {
       setError(err.response?.data?.detail || "Registration failed");
@@ -164,9 +168,17 @@ export default function RegisterPage() {
           {form.role === "instructor" ? "Submit Instructor Application" : "Create Account"}
         </button>
         <p className="text-sm text-slate-400 text-center">
-          Already registered? <Link href="/login" className="text-emerald-400 hover:underline">Sign In</Link>
+          Already registered? <Link href={loginRedirect} className="text-emerald-400 hover:underline">Sign In</Link>
         </p>
       </form>
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-slate-950" />}>
+      <RegisterForm />
+    </Suspense>
   );
 }
