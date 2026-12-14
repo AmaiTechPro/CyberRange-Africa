@@ -39,11 +39,29 @@ interface TrackItem {
 
 interface VerifyResult {
   valid?: boolean;
-  certificate_number?: string;
-  student_name?: string;
-  course_title?: string;
-  issued_at?: string;
   status?: string;
+  name_match?: boolean | null;
+  delivery_partner?: string;
+  registry_sha256?: string;
+  entailment?: {
+    summary: string;
+    skills: string[];
+  };
+  certificate?: {
+    certificate_number: string;
+    credential_type: string;
+    recipient_name: string;
+    credential_title: string;
+    category: string;
+    score: number;
+    max_points: number;
+    instructor_name: string;
+    instructor_role: string;
+    issuer_name: string;
+    issuer_role: string;
+    academy_name: string;
+    issued_at?: string | null;
+  };
 }
 
 const SUBJECT_DOMAINS = [
@@ -550,26 +568,70 @@ export default function HomePage() {
                 </div>
               )}
 
-              {verifyResult && (
-                <div className="mt-4 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs space-y-1">
-                  <div className="flex items-center gap-2 text-emerald-400 font-bold">
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Verified Authentic Credential</span>
+              {verifyResult && verifyResult.certificate && (
+                <div className="mt-4 p-5 rounded-2xl bg-slate-950 border border-emerald-500/40 text-xs space-y-3 shadow-xl">
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                    <div className="flex items-center gap-2 text-emerald-400 font-bold">
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Verified Authentic Credential ({verifyResult.status || "ACTIVE"})</span>
+                    </div>
+                    <Link
+                      href={`/verify/${encodeURIComponent(verifyResult.certificate.certificate_number)}`}
+                      className="text-cyan-400 hover:text-cyan-300 font-semibold underline"
+                    >
+                      Open Full Dossier →
+                    </Link>
                   </div>
-                  {verifyResult.student_name && (
-                    <p className="text-slate-200">
-                      <strong>Learner:</strong> {verifyResult.student_name}
-                    </p>
-                  )}
-                  {verifyResult.course_title && (
-                    <p className="text-slate-200">
-                      <strong>Track:</strong> {verifyResult.course_title}
-                    </p>
-                  )}
-                  {verifyResult.certificate_number && (
-                    <p className="text-slate-400 font-mono">
-                      ID: {verifyResult.certificate_number}
-                    </p>
+
+                  <div className="grid sm:grid-cols-2 gap-2.5 text-slate-200">
+                    <div>
+                      <span className="text-slate-400 block text-[11px]">Awarded To</span>
+                      <strong className="text-sm text-white">{verifyResult.certificate.recipient_name}</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[11px]">Credential Earned</span>
+                      <strong className="text-white">{verifyResult.certificate.credential_title}</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[11px]">Issued &amp; Signed By</span>
+                      <span>
+                        {verifyResult.certificate.instructor_name} • {verifyResult.certificate.academy_name}
+                        {verifyResult.delivery_partner ? ` (${verifyResult.delivery_partner})` : ""}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[11px]">Date &amp; Assessment Score</span>
+                      <span>
+                        {verifyResult.certificate.issued_at
+                          ? new Date(verifyResult.certificate.issued_at).toLocaleDateString("en-US", {
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
+                            })
+                          : "Verified"}{" "}
+                        •{" "}
+                        <strong className="text-emerald-400">
+                          {verifyResult.certificate.score}/{verifyResult.certificate.max_points} pts
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+
+                  {verifyResult.entailment && (
+                    <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                      <span className="text-slate-400 block text-[11px]">What Was Entailed</span>
+                      <p className="text-slate-300 leading-relaxed">{verifyResult.entailment.summary}</p>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {verifyResult.entailment.skills.map((skill, idx) => (
+                          <span
+                            key={idx}
+                            className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[11px]"
+                          >
+                            {skill}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
                   )}
                 </div>
               )}

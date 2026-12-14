@@ -1,3 +1,4 @@
+import hashlib
 import secrets
 from datetime import datetime
 from typing import Optional
@@ -167,9 +168,56 @@ async def list_my_certificates(
     return [serialize_certificate(c, email_verified=is_verified) for c in res.scalars().all()]
 
 
+def build_credential_entailment(cert: Certificate, lab_desc: Optional[str] = None) -> dict:
+    cat = (cert.category or "").lower()
+    slug = (cert.course_slug or "").lower()
+    if "ccna" in slug or "network" in cat:
+        skills = [
+            "IPv4 & IPv6 Subnetting",
+            "VLAN Trunking & STP",
+            "OSPF & BGP Dynamic Routing",
+            "ACLs, NAT & Edge Security",
+            "Enterprise Network Troubleshooting",
+        ]
+        summary = lab_desc or (
+            "Completed structured certification-aligned modules and live containerized network engineering labs "
+            "with automated state verification."
+        )
+    elif "cyber" in cat or "sec" in cat or "soc" in cat:
+        skills = [
+            "Packet Capture & Traffic Forensics",
+            "Linux Host Hardening",
+            "Intrusion Triage & Defense",
+            "Access Control & Threat Mitigation",
+        ]
+        summary = lab_desc or (
+            "Demonstrated practical defensive security and incident triage proficiency inside isolated ephemeral sandboxes."
+        )
+    elif "cloud" in cat or "auto" in cat or "devops" in cat:
+        skills = [
+            "Linux Container & Namespace Isolation",
+            "Infrastructure Automation & Scripting",
+            "Service Diagnostics & Telemetry",
+        ]
+        summary = lab_desc or (
+            "Executed hands-on cloud-native and automation workflows verified through automated runtime assertions."
+        )
+    else:
+        skills = [
+            "Hands-On Container Lab Execution",
+            "CLI Diagnostics & Configuration",
+            "Automated State Verification",
+        ]
+        summary = lab_desc or (
+            "Verified practical completion of interactive CyberRange engineering exercises and automated assessments."
+        )
+    return {"summary": summary, "skills": skills}
+
+
 @router.get("/verify/{certificate_number}")
 async def verify_certificate_public(
     certificate_number: str,
+    holder_name: Optional[str] = None,
     db: AsyncSession = Depends(get_db),
 ):
     clean_num = certificate_number.strip().upper()
@@ -186,9 +234,36 @@ async def verify_certificate_public(
             status_code=403,
             detail="Credential pending official issuance — verified email and unlock required for public registry verification",
         )
+
+    lab_desc = None
+    if cert.lab_template_id:
+        tmpl = (
+            await db.execute(select(LabTemplate).where(LabTemplate.id == cert.lab_template_id))
+        ).scalar_one_or_none()
+        if tmpl:
+            lab_desc = getattr(tmpl, "description", None)
+
+    entailment = build_credential_entailment(cert, lab_desc=lab_desc)
+    issued_iso = cert.issued_at.isoformat() if cert.issued_at else ""
+    fingerprint_raw = f"{cert.certificate_number}|{cert.recipient_name}|{cert.credential_title}|{issued_iso}|{cert.score}/{cert.max_points}"
+    registry_hash = hashlib.sha256(fingerprint_raw.encode("utf-8")).hexdigest()
+
+    name_match = None
+    if holder_name and holder_name.strip():
+        query_tokens = [t for t in holder_name.strip().lower().split() if t]
+        actual_lower = (cert.recipient_name or "").lower()
+        name_match = all(tok in actual_lower for tok in query_tokens)
+
+    serialized = serialize_certificate(cert, email_verified=True)
     return {
         "valid": True,
-        "certificate": serialize_certificate(cert, email_verified=True),
+        "status": "ACTIVE",
+        "name_match": name_match,
+        "holder_identity_verified": True,
+        "delivery_partner": "Nexus Pro Solutions",
+        "registry_sha256": registry_hash,
+        "entailment": entailment,
+        "certificate": serialized,
     }
 
 
