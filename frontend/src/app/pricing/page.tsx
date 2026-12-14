@@ -271,7 +271,7 @@ function PricingContent() {
       )}
 
       {/* Promo Code & Track Selection Strip */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-gradient-to-r from-emerald-950/60 via-slate-900 to-cyan-950/50 border border-emerald-500/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/20 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
             Have a Promo Code?
@@ -334,17 +334,45 @@ function PricingContent() {
           const isCurrent = entitlement?.effective_tier === p.code;
           const isPopular = p.code === "pro_monthly";
           const baseAmount = currency === "KES" ? Number(p.kes) : Number(p.usd);
+          const pctValue =
+            appliedVoucher?.discount_type === "percent"
+              ? Number(appliedVoucher.discount_label.replace(/[^0-9]/g, "") || 0)
+              : 0;
+          const isTrueHundredPercent =
+            appliedVoucher?.discount_type === "percent" && pctValue >= 100;
           const scopeMatches =
-            appliedVoucher &&
+            Boolean(appliedVoucher) &&
             p.code !== "explorer" &&
             (appliedVoucher.target_scope === "all" ||
               appliedVoucher.target_scope === p.code ||
               (p.code === "track_pass" && appliedVoucher.target_scope === selectedTrack));
-          const discountedAmount = scopeMatches
-            ? appliedVoucher.discount_type === "percent"
-              ? Math.max(0, Math.round((baseAmount * (100 - Number(appliedVoucher.discount_label.replace(/[^0-9]/g, "") || 0))) / 100))
-              : Math.max(0, baseAmount - Number(appliedVoucher.discount_major || 0))
-            : baseAmount;
+
+          let discountedAmount = baseAmount;
+          if (scopeMatches) {
+            if (isTrueHundredPercent) {
+              discountedAmount = 0;
+            } else if (appliedVoucher.discount_type === "percent") {
+              const raw = (baseAmount * (100 - pctValue)) / 100;
+              discountedAmount =
+                currency === "KES"
+                  ? Math.max(1, Math.round(raw))
+                  : Number(Math.max(0.01, raw).toFixed(2));
+            } else {
+              const raw = baseAmount - Number(appliedVoucher.discount_major || 0);
+              discountedAmount =
+                currency === "KES"
+                  ? Math.max(0, Math.round(raw))
+                  : Number(Math.max(0, raw).toFixed(2));
+            }
+          }
+
+          const formatMoney = (val: number) =>
+            currency === "KES"
+              ? `KES ${val.toLocaleString()}`
+              : Number.isInteger(val)
+              ? `$${val}`
+              : `$${val.toFixed(2)}`;
+
           const priceLabel =
             p.code === "explorer"
               ? "Free"
@@ -352,9 +380,7 @@ function PricingContent() {
               ? currency === "KES"
                 ? "KES 0 (FREE)"
                 : "$0 (FREE)"
-              : currency === "KES"
-              ? `KES ${discountedAmount.toLocaleString()}`
-              : `$${discountedAmount}`;
+              : formatMoney(discountedAmount);
 
           return (
             <div
@@ -379,9 +405,14 @@ function PricingContent() {
                 <h2 className="text-xl font-bold text-white mb-2">{p.name}</h2>
                 <div className="text-3xl font-extrabold text-white mb-5">
                   {scopeMatches && baseAmount > discountedAmount && (
-                    <span className="block text-sm font-mono line-through text-slate-500 mb-0.5">
-                      {currency === "KES" ? `KES ${baseAmount.toLocaleString()}` : `$${baseAmount}`}
-                    </span>
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-sm font-mono line-through text-slate-500">
+                        {formatMoney(baseAmount)}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11px] font-extrabold uppercase tracking-wide">
+                        {appliedVoucher.discount_label}
+                      </span>
+                    </div>
                   )}
                   {priceLabel}
                   {p.billing_type === "recurring_monthly" && (
