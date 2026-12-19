@@ -90,6 +90,7 @@ const FREE_TEMPLATES = [
 export default function AdminInvitesTab({ users = [] }: { users?: any[] }) {
   const [sendType, setSendType] = useState<SendType>("paid_invite");
   const [audienceType, setAudienceType] = useState<AudienceType>("all_users");
+  const [roleFilter, setRoleFilter] = useState<"student" | "instructor" | "all">("student");
   const [targetPlan, setTargetPlan] = useState("pro_monthly");
   const [featuredTrack, setFeaturedTrack] = useState("");
   const [currency, setCurrency] = useState<"KES" | "USD">("KES");
@@ -134,6 +135,13 @@ export default function AdminInvitesTab({ users = [] }: { users?: any[] }) {
     reader.readAsText(file);
   };
 
+  const filteredUsers = users.filter((u) => {
+    const r = (u.role || "student").toLowerCase();
+    if (roleFilter === "student") return r === "student";
+    if (roleFilter === "instructor") return r === "instructor";
+    return true;
+  });
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     setSending(true);
@@ -145,6 +153,7 @@ export default function AdminInvitesTab({ users = [] }: { users?: any[] }) {
         headline,
         message,
         audience_type: audienceType,
+        role_filter: roleFilter,
         target_plan: targetPlan,
         featured_track: featuredTrack,
         selected_emails: selectedEmails,
@@ -258,6 +267,32 @@ export default function AdminInvitesTab({ users = [] }: { users?: any[] }) {
         )}
 
         <form onSubmit={handleSend} className="space-y-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+              Recipient Role:
+            </span>
+            {(
+              [
+                ["student", "Students Only"],
+                ["instructor", "Instructors Only"],
+                ["all", "Both (Students & Instructors)"],
+              ] as const
+            ).map(([val, lbl]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setRoleFilter(val)}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold border transition ${
+                  roleFilter === val
+                    ? "bg-emerald-950/70 border-emerald-400 text-emerald-200"
+                    : "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+
           <div className="space-y-2">
             <label className="block text-[11px] font-bold uppercase tracking-wider text-cyan-400">
               1. Choose Audience
@@ -266,7 +301,7 @@ export default function AdminInvitesTab({ users = [] }: { users?: any[] }) {
               {(
                 [
                   ["plan", "By Plan / Track"],
-                  ["all_users", `All Users (${users.length})`],
+                  ["all_users", `All ${roleFilter === "student" ? "Students" : roleFilter === "instructor" ? "Instructors" : "Users"} (${filteredUsers.length})`],
                   ["selected_users", `Selected Users (${selectedEmails.length})`],
                   ["custom_emails", "Custom Emails Only"],
                 ] as [AudienceType, string][]

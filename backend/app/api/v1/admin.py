@@ -1547,7 +1547,8 @@ class AdminAnnouncementSendRequest(BaseModel):
     subject: str
     headline: str | None = None
     message: str = ""
-    audience_type: str = "all_users"  # all_users | plan | selected_users | custom_emails
+    audience_type: str = "all_users"
+    role_filter: str = "all"  # "all" | "student" | "instructor"  # all_users | plan | selected_users | custom_emails
     target_plan: str | None = None  # pro_monthly | pro_quarterly | track_pass | cert_unlock
     featured_track: str | None = None
     selected_emails: list[str] = []
@@ -1673,7 +1674,12 @@ async def send_admin_announcement(
     # Build recipient list: list of (email, real_name_or_empty)
     recipients: dict[str, str] = {}
     if payload.audience_type == "all_users":
-        users = (await db.execute(select(User))).scalars().all()
+        stmt = select(User)
+        if payload.role_filter == "student":
+            stmt = stmt.where(User.role == UserRole.STUDENT)
+        elif payload.role_filter == "instructor":
+            stmt = stmt.where(User.role == UserRole.INSTRUCTOR)
+        users = (await db.execute(stmt)).scalars().all()
         for u in users:
             if u.email:
                 recipients[u.email.strip().lower()] = (u.full_name or "").strip()
