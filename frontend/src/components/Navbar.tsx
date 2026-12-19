@@ -200,7 +200,7 @@ function NavbarContent() {
     { key: "catalog", label: "Course Catalog" },
     { key: "revenue", label: "Revenue & Ledger" },
     { key: "vouchers", label: "Promo Vouchers" },
-    { key: "invites", label: "Invites & Announcements" },
+    { key: "invites", label: "Invites" },
     { key: "audit", label: "Security Audit" },
   ];
 

@@ -258,20 +258,36 @@ export default function AdminInvitesTab({ users = [] }: { users?: any[] }) {
         )}
 
         <form onSubmit={handleSend} className="space-y-5">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">Audience</label>
-              <select
-                value={audienceType}
-                onChange={(e) => setAudienceType(e.target.value as AudienceType)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-              >
-                <option value="all_users">All Users</option>
-                <option value="plan">Specific Plan / Track Users</option>
-                <option value="selected_users">Selected Users</option>
-                <option value="custom_emails">Custom Emails (Paste / CSV)</option>
-              </select>
+          <div className="space-y-2">
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-cyan-400">
+              1. Choose Audience
+            </label>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+              {(
+                [
+                  ["plan", "By Plan / Track"],
+                  ["all_users", `All Users (${users.length})`],
+                  ["selected_users", `Selected Users (${selectedEmails.length})`],
+                  ["custom_emails", "Custom Emails Only"],
+                ] as [AudienceType, string][]
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setAudienceType(val)}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${
+                    audienceType === val
+                      ? "bg-cyan-950/60 border-cyan-400 text-white"
+                      : "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-300 mb-1">Target Plan</label>
               <select
