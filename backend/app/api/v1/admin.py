@@ -1678,12 +1678,17 @@ async def send_admin_announcement(
             if u.email:
                 recipients[u.email.strip().lower()] = (u.full_name or "").strip()
     elif payload.audience_type == "selected_users":
+        import re
         wanted = {e.strip().lower() for e in (payload.selected_emails or []) if e.strip()}
         if wanted:
             users = (await db.execute(select(User).where(User.email.in_(list(wanted))))).scalars().all()
             found_map = {u.email.strip().lower(): (u.full_name or "").strip() for u in users if u.email}
             for e in wanted:
                 recipients[e] = found_map.get(e, "")
+        for e in re.split(r"[,;\n\r\s]+", payload.custom_emails_raw or ""):
+            clean_e = e.strip().lower()
+            if "@" in clean_e and "." in clean_e and clean_e not in recipients:
+                recipients[clean_e] = ""
     elif payload.audience_type == "custom_emails":
         import re
         raw_emails = re.split(r"[,;\n\r\s]+", payload.custom_emails_raw or "")

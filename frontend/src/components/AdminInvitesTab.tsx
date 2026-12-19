@@ -129,7 +129,7 @@ export default function AdminInvitesTab({ users = [] }: { users?: any[] }) {
     reader.onload = () => {
       const text = String(reader.result || "");
       setCustomEmailsRaw((prev) => (prev ? `${prev}\n${text}` : text));
-      setAudienceType("custom_emails");
+      if (audienceType !== "selected_users") setAudienceType("custom_emails");
     };
     reader.readAsText(file);
   };
@@ -334,11 +334,11 @@ export default function AdminInvitesTab({ users = [] }: { users?: any[] }) {
             </div>
           )}
 
-          {audienceType === "custom_emails" && (
+          {(audienceType === "custom_emails" || audienceType === "selected_users") && (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-semibold text-slate-300">
-                  Custom Emails (comma, space, or newline separated)
+                  {audienceType === "selected_users" ? "Additional / Custom Emails (optional — comma, space, or newline separated)" : "Custom Emails (comma, space, or newline separated)"}
                 </label>
                 <label className="text-xs text-emerald-400 hover:text-emerald-300 cursor-pointer font-semibold">
                   Import CSV/TXT
