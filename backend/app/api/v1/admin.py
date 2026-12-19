@@ -1540,3 +1540,354 @@ async def update_admin_voucher(
     await db.commit()
     await db.refresh(v)
     return {"voucher": _serialize_voucher(v)}
+
+
+class AdminAnnouncementSendRequest(BaseModel):
+    send_type: str = "announcement"  # announcement | free_invite | paid_invite
+    subject: str
+    headline: str | None = None
+    message: str = ""
+    audience_type: str = "all_users"  # all_users | plan | selected_users | custom_emails
+    target_plan: str | None = None  # pro_monthly | pro_quarterly | track_pass | cert_unlock
+    featured_track: str | None = None
+    selected_emails: list[str] = []
+    custom_emails_raw: str = ""
+    currency: str = "KES"
+    # Inline promo code creator (used for paid_invite)
+    promo_code: str | None = None
+    discount_type: str = "percent"  # percent | fixed
+    discount_value: int = 0
+    max_uses: int | None = None
+    cta_url: str | None = None
+
+
+PLAN_PRICE_MAP = {
+    "pro_monthly": {"name": "Pro Monthly", "kes": 2500, "usd": 20},
+    "pro_quarterly": {"name": "Pro Quarterly", "kes": 6500, "usd": 50},
+    "track_pass": {"name": "Academic Track Pass", "kes": 1500, "usd": 12},
+    "cert_unlock": {"name": "Single Certificate Unlock", "kes": 1000, "usd": 8},
+}
+
+
+@router.get("/announcements")
+async def list_admin_announcements(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    from sqlalchemy import text
+    from app.models.domain import AnnouncementLog
+
+    await db.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS announcement_logs (
+                id UUID PRIMARY KEY,
+                send_type VARCHAR(32) NOT NULL DEFAULT 'announcement',
+                subject VARCHAR(255) NOT NULL,
+                message TEXT,
+                audience_type VARCHAR(32) NOT NULL DEFAULT 'all_users',
+                target_plan VARCHAR(64),
+                featured_track VARCHAR(120),
+                promo_code VARCHAR(64),
+                recipient_count INTEGER NOT NULL DEFAULT 0,
+                sent_count INTEGER NOT NULL DEFAULT 0,
+                created_by UUID,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+    )
+    await db.commit()
+
+    rows = (
+        await db.execute(select(AnnouncementLog).order_by(AnnouncementLog.created_at.desc()).limit(50))
+    ).scalars().all()
+    return {
+        "announcements": [
+            {
+                "id": str(r.id),
+                "send_type": r.send_type,
+                "subject": r.subject,
+                "message": r.message,
+                "audience_type": r.audience_type,
+                "target_plan": r.target_plan,
+                "featured_track": r.featured_track,
+                "promo_code": r.promo_code,
+                "recipient_count": r.recipient_count,
+                "sent_count": r.sent_count,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.post("/announcements/send")
+async def send_admin_announcement(
+    payload: AdminAnnouncementSendRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    from datetime import datetime
+    from urllib.parse import urlencode
+    from sqlalchemy import text
+    from app.core.config import settings
+    from app.models.domain import AnnouncementLog, PromoVoucher
+    from app.services.mailer import (
+        send_announcement_email,
+        send_free_invite_email,
+        send_paid_invite_email,
+    )
+
+    await db.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS announcement_logs (
+                id UUID PRIMARY KEY,
+                send_type VARCHAR(32) NOT NULL DEFAULT 'announcement',
+                subject VARCHAR(255) NOT NULL,
+                message TEXT,
+                audience_type VARCHAR(32) NOT NULL DEFAULT 'all_users',
+                target_plan VARCHAR(64),
+                featured_track VARCHAR(120),
+                promo_code VARCHAR(64),
+                recipient_count INTEGER NOT NULL DEFAULT 0,
+                sent_count INTEGER NOT NULL DEFAULT 0,
+                created_by UUID,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+    )
+    await db.commit()
+
+    send_type = payload.send_type if payload.send_type in ("announcement", "free_invite", "paid_invite") else "announcement"
+    subject = (payload.subject or "").strip()
+    if not subject:
+        raise HTTPException(status_code=400, detail="Subject is required.")
+    headline = (payload.headline or "").strip() or subject
+    target_plan = (payload.target_plan or "pro_monthly").strip().lower()
+    currency = "USD" if (payload.currency or "").upper() == "USD" else "KES"
+
+    # Build recipient list: list of (email, real_name_or_empty)
+    recipients: dict[str, str] = {}
+    if payload.audience_type == "all_users":
+        users = (await db.execute(select(User))).scalars().all()
+        for u in users:
+            if u.email:
+                recipients[u.email.strip().lower()] = (u.full_name or "").strip()
+    elif payload.audience_type == "selected_users":
+        wanted = {e.strip().lower() for e in (payload.selected_emails or []) if e.strip()}
+        if wanted:
+            users = (await db.execute(select(User).where(User.email.in_(list(wanted))))).scalars().all()
+            found_map = {u.email.strip().lower(): (u.full_name or "").strip() for u in users if u.email}
+            for e in wanted:
+                recipients[e] = found_map.get(e, "")
+    elif payload.audience_type == "custom_emails":
+        import re
+        raw_emails = re.split(r"[,;\n\r\s]+", payload.custom_emails_raw or "")
+        for e in raw_emails:
+            clean_e = e.strip().lower()
+            if "@" in clean_e and "." in clean_e:
+                recipients[clean_e] = ""
+    elif payload.audience_type == "plan":
+        users = (await db.execute(select(User))).scalars().all()
+        for u in users:
+            if u.email:
+                recipients[u.email.strip().lower()] = (u.full_name or "").strip()
+
+    if not recipients:
+        raise HTTPException(status_code=400, detail="No valid recipients found for the selected audience.")
+
+    # Optional inline promo code upsert (STRICTLY scoped to target_plan, never 'all')
+    clean_promo = "".join(ch for ch in (payload.promo_code or "").strip().upper() if ch.isalnum() or ch in ("-", "_"))
+    discount_label = ""
+    orig_price_label = ""
+    final_price_label = ""
+
+    plan_meta = PLAN_PRICE_MAP.get(target_plan, PLAN_PRICE_MAP["pro_monthly"])
+    base_amt = plan_meta["usd"] if currency == "USD" else plan_meta["kes"]
+    orig_price_label = f"${base_amt}" if currency == "USD" else f"KES {base_amt:,}"
+    final_amt = base_amt
+
+    if send_type == "paid_invite" and clean_promo:
+        dtype = "fixed" if payload.discount_type == "fixed" else "percent"
+        dval = max(0, int(payload.discount_value or 0))
+        if dval <= 0:
+            raise HTTPException(status_code=400, detail="Enter a positive discount value for the promo code.")
+        pct = max(1, min(100, dval)) if dtype == "percent" else 0
+        kes = dval if (dtype == "fixed" and currency == "KES") else 0
+        usd = dval if (dtype == "fixed" and currency == "USD") else 0
+
+        existing_v = (await db.execute(select(PromoVoucher).where(PromoVoucher.code == clean_promo))).scalar_one_or_none()
+        if existing_v:
+            existing_v.target_scope = target_plan
+            existing_v.discount_type = dtype
+            existing_v.percent_off = pct
+            existing_v.fixed_amount_kes = kes
+            existing_v.fixed_amount_usd = usd
+            existing_v.max_uses = int(payload.max_uses) if (payload.max_uses and int(payload.max_uses) > 0) else None
+            existing_v.is_active = True
+            existing_v.description = f"Invite promo for {plan_meta['name']}"
+        else:
+            db.add(
+                PromoVoucher(
+                    code=clean_promo,
+                    description=f"Invite promo for {plan_meta['name']}",
+                    target_scope=target_plan,
+                    discount_type=dtype,
+                    percent_off=pct,
+                    fixed_amount_kes=kes,
+                    fixed_amount_usd=usd,
+                    max_uses=int(payload.max_uses) if (payload.max_uses and int(payload.max_uses) > 0) else None,
+                    used_count=0,
+                    is_active=True,
+                )
+            )
+        await db.commit()
+
+        if dtype == "percent":
+            discount_label = f"{pct}%"
+            final_amt = 0 if pct >= 100 else round((base_amt * (100 - pct)) / 100, 2) if currency == "USD" else max(1, round((base_amt * (100 - pct)) / 100))
+        else:
+            discount_label = f"${dval}" if currency == "USD" else f"KES {dval:,}"
+            final_amt = max(0, base_amt - dval)
+
+    if final_amt == 0:
+        final_price_label = "FREE"
+    elif currency == "USD":
+        final_price_label = f"${int(final_amt)}" if float(final_amt).is_integer() else f"${final_amt:.2f}"
+    else:
+        final_price_label = f"KES {int(round(final_amt)):,}"
+
+    base_frontend = (getattr(settings, "FRONTEND_URL", None) or "https://cyberrange.africa").rstrip("/")
+    sent_count = 0
+
+    for to_email, real_name in recipients.items():
+        if send_type == "paid_invite":
+            q = {"plan": target_plan, "email": to_email}
+            if clean_promo:
+                q["promo"] = clean_promo
+            if real_name:
+                q["name"] = real_name
+            checkout_url = f"{base_frontend}/pricing?{urlencode(q)}"
+            ok = await send_paid_invite_email(
+                to_email=to_email,
+                full_name=real_name,
+                subject=subject,
+                headline=headline,
+                personal_note=payload.message,
+                plan_name=plan_meta["name"],
+                original_price_label=orig_price_label,
+                final_price_label=final_price_label,
+                discount_label=discount_label,
+                promo_code=clean_promo,
+                checkout_url=checkout_url,
+                featured_track=(payload.featured_track or "").strip(),
+            )
+        elif send_type == "free_invite":
+            target_url = (payload.cta_url or "").strip() or f"{base_frontend}/dashboard"
+            ok = await send_free_invite_email(
+                to_email=to_email,
+                full_name=real_name,
+                subject=subject,
+                headline=headline,
+                personal_note=payload.message,
+                cta_url=target_url,
+                featured_track=(payload.featured_track or "").strip(),
+            )
+        else:
+            target_url = (payload.cta_url or "").strip() or f"{base_frontend}/dashboard"
+            ok = await send_announcement_email(
+                to_email=to_email,
+                full_name=real_name,
+                subject=subject,
+                headline=headline,
+                message=payload.message,
+                cta_url=target_url,
+            )
+        if ok:
+            sent_count += 1
+
+    log = AnnouncementLog(
+        send_type=send_type,
+        subject=subject,
+        message=payload.message,
+        audience_type=payload.audience_type,
+        target_plan=target_plan if send_type == "paid_invite" else None,
+        featured_track=(payload.featured_track or "").strip() or None,
+        promo_code=clean_promo or None,
+        recipient_count=len(recipients),
+        sent_count=sent_count,
+        created_by=current_admin.id,
+        created_at=datetime.utcnow(),
+    )
+    db.add(log)
+    await db.commit()
+    await db.refresh(log)
+
+    return {
+        "status": "ok",
+        "id": str(log.id),
+        "recipient_count": len(recipients),
+        "sent_count": sent_count,
+        "promo_code": clean_promo or None,
+    }
+
+
+class AdminAnnouncementUpdateRequest(BaseModel):
+    subject: str | None = None
+    message: str | None = None
+    featured_track: str | None = None
+
+
+@router.patch("/announcements/{log_id}")
+async def update_admin_announcement(
+    log_id: UUID,
+    payload: AdminAnnouncementUpdateRequest,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    from app.models.domain import AnnouncementLog
+    row = (await db.execute(select(AnnouncementLog).where(AnnouncementLog.id == log_id))).scalar_one_or_none()
+    if not row:
+        raise HTTPException(status_code=404, detail="Announcement log not found.")
+    if payload.subject is not None:
+        row.subject = payload.subject.strip() or row.subject
+    if payload.message is not None:
+        row.message = payload.message
+    if payload.featured_track is not None:
+        row.featured_track = payload.featured_track.strip() or None
+    await db.commit()
+    await db.refresh(row)
+    return {
+        "announcement": {
+            "id": str(row.id),
+            "send_type": row.send_type,
+            "subject": row.subject,
+            "message": row.message,
+            "audience_type": row.audience_type,
+            "target_plan": row.target_plan,
+            "featured_track": row.featured_track,
+            "promo_code": row.promo_code,
+            "recipient_count": row.recipient_count,
+            "sent_count": row.sent_count,
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+        }
+    }
+
+
+@router.delete("/announcements/{log_id}")
+async def delete_admin_announcement(
+    log_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    from app.models.domain import AnnouncementLog
+    row = (await db.execute(select(AnnouncementLog).where(AnnouncementLog.id == log_id))).scalar_one_or_none()
+    if not row:
+        raise HTTPException(status_code=404, detail="Announcement log not found.")
+    await db.delete(row)
+    await db.commit()
+    return {"status": "deleted", "id": str(log_id)}

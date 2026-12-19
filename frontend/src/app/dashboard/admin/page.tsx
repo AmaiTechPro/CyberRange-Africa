@@ -6,11 +6,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { DOMAIN_REGISTRY, SECTION_REGISTRY } from "@/lib/ccnaV2Manifest";
+import AdminInvitesTab from "@/components/AdminInvitesTab";
 
 function AdminDashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const activeTab = (searchParams?.get("tab") || "overview") as "overview" | "faculty" | "catalog" | "revenue" | "vouchers" | "audit";
+  const activeTab = (searchParams?.get("tab") || "overview") as "overview" | "faculty" | "catalog" | "revenue" | "vouchers" | "invites" | "audit";
   const [data, setData] = useState<any>(null);
   const [revData, setRevData] = useState<any>(null);
   const [vouchers, setVouchers] = useState<any[]>([]);
@@ -1722,6 +1723,7 @@ function AdminDashboardContent() {
         </div>
       )}
 
+      {activeTab === "invites" && <AdminInvitesTab users={data?.users || []} />}
       {(activeTab === "overview" || activeTab === "audit") && (
       <>
       {/* Live Ephemeral Lab Sessions */}

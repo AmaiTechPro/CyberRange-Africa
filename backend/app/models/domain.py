@@ -361,3 +361,20 @@ class PromoVoucher(Base):
     expires_at = Column(DateTime, nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class AnnouncementLog(Base):
+    __tablename__ = "announcement_logs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    send_type = Column(String(32), default="announcement", nullable=False)  # announcement | free_invite | paid_invite
+    subject = Column(String(255), nullable=False)
+    message = Column(Text, nullable=True)
+    audience_type = Column(String(32), default="all_users", nullable=False)  # all_users | plan | selected_users | custom_emails
+    target_plan = Column(String(64), nullable=True)
+    featured_track = Column(String(120), nullable=True)
+    promo_code = Column(String(64), nullable=True)
+    recipient_count = Column(Integer, default=0, nullable=False)
+    sent_count = Column(Integer, default=0, nullable=False)
+    created_by = Column(UUID(as_uuid=True), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
