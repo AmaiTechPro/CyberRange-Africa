@@ -281,7 +281,7 @@ export default function AdminInvitesTab({ users = [] }: { users?: any[] }) {
               <button
                 key={val}
                 type="button"
-                onClick={() => setRoleFilter(val)}
+                onClick={() => { setRoleFilter(val); setSelectedEmails([]); }}
                 className={`px-3 py-1 rounded-full text-[11px] font-bold border transition ${
                   roleFilter === val
                     ? "bg-emerald-950/70 border-emerald-400 text-emerald-200"
@@ -352,7 +352,7 @@ export default function AdminInvitesTab({ users = [] }: { users?: any[] }) {
 
           {audienceType === "selected_users" && (
             <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 max-h-40 overflow-y-auto space-y-1">
-              {users.map((u: any) => (
+              {filteredUsers.map((u: any) => (
                 <label key={u.email} className="flex items-center gap-2 text-xs text-slate-300">
                   <input
                     type="checkbox"
