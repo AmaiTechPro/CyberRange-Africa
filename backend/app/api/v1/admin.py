@@ -1772,7 +1772,7 @@ async def send_admin_announcement(
     else:
         final_price_label = f"KES {int(round(final_amt)):,}"
 
-    base_frontend = (getattr(settings, "FRONTEND_URL", None) or "https://cyberrange.africa").rstrip("/")
+    base_frontend = (getattr(settings, "FRONTEND_PUBLIC_URL", None) or getattr(settings, "FRONTEND_URL", None) or "https://cyberrange.nexusproacademy.com").rstrip("/")
     sent_count = 0
 
     for to_email, real_name in recipients.items():
