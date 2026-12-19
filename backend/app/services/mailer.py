@@ -1,8 +1,11 @@
 import asyncio
 import html
+import json
 import logging
+import os
 import smtplib
 import ssl
+import urllib.request
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
@@ -11,12 +14,49 @@ from app.core.config import settings
 logger = logging.getLogger("cyberrange.mailer")
 
 
+def _send_resend_sync(to_email: str, subject: str, plain_body: str, html_body: str, reply_to: str) -> bool:
+    api_key = (os.getenv("RESEND_API_KEY") or "").strip()
+    if not api_key or "YOUR_KEY" in api_key:
+        return False
+
+    from_addr = reply_to or "cyberrange-support@nexusproacademy.com"
+    payload = {
+        "from": f"{settings.ACADEMY_NAME} <{from_addr}>",
+        "to": [to_email],
+        "subject": subject,
+        "text": plain_body,
+        "html": html_body,
+        "reply_to": from_addr,
+    }
+    req = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "CyberRange-Mailer/1.0",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        if 200 <= resp.status < 300:
+            return True
+    return False
+
+
 def _send_smtp_sync(to_email: str, subject: str, plain_body: str, html_body: str, reply_to: str = "cyberrange-support@nexusproacademy.com") -> bool:
+    # Prefer Resend (verified nexusproacademy.com domain, zero @gmail.com shown)
+    try:
+        if _send_resend_sync(to_email, subject, plain_body, html_body, reply_to):
+            return True
+    except Exception as exc:
+        logger.warning(f"[Mailer Resend Warning] Falling back to Gmail SMTP for {to_email}: {exc}")
+
     sender = (settings.GMAIL_USER or "").strip()
     app_password = (settings.GMAIL_APP_PASSWORD or "").strip().replace(" ", "")
 
     if not sender or not app_password or "YOUR_GMAIL" in sender or "YOUR_16_CHAR" in app_password:
-        logger.warning(f"[Mailer Disabled] SMTP credentials not configured. Skipping email to {to_email}: {subject}")
+        logger.warning(f"[Mailer Disabled] Neither Resend nor SMTP credentials configured. Skipping email to {to_email}: {subject}")
         return False
 
     msg = MIMEMultipart("alternative")
