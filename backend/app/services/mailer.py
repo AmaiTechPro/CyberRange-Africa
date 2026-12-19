@@ -11,7 +11,7 @@ from app.core.config import settings
 logger = logging.getLogger("cyberrange.mailer")
 
 
-def _send_smtp_sync(to_email: str, subject: str, plain_body: str, html_body: str) -> bool:
+def _send_smtp_sync(to_email: str, subject: str, plain_body: str, html_body: str, reply_to: str = "cyberrange-support@nexusproacademy.com") -> bool:
     sender = (settings.GMAIL_USER or "").strip()
     app_password = (settings.GMAIL_APP_PASSWORD or "").strip().replace(" ", "")
 
@@ -23,6 +23,8 @@ def _send_smtp_sync(to_email: str, subject: str, plain_body: str, html_body: str
     msg["Subject"] = subject
     msg["From"] = f"{settings.ACADEMY_NAME} <{sender}>"
     msg["To"] = to_email
+    if reply_to:
+        msg["Reply-To"] = reply_to
 
     msg.attach(MIMEText(plain_body, "plain", "utf-8"))
     msg.attach(MIMEText(html_body, "html", "utf-8"))
@@ -35,9 +37,9 @@ def _send_smtp_sync(to_email: str, subject: str, plain_body: str, html_body: str
     return True
 
 
-async def send_email_async(to_email: str, subject: str, plain_body: str, html_body: str) -> bool:
+async def send_email_async(to_email: str, subject: str, plain_body: str, html_body: str, reply_to: str = "cyberrange-support@nexusproacademy.com") -> bool:
     try:
-        return await asyncio.to_thread(_send_smtp_sync, to_email, subject, plain_body, html_body)
+        return await asyncio.to_thread(_send_smtp_sync, to_email, subject, plain_body, html_body, reply_to)
     except Exception as exc:
         logger.error(f"[Mailer Error] Failed sending email to {to_email}: {exc}")
         return False
@@ -84,7 +86,7 @@ async def send_verification_email(to_email: str, full_name: str, verify_url: str
       </div>
     </div>
     """
-    return await send_email_async(to_email, subject, plain_body, html_body)
+    return await send_email_async(to_email, subject, plain_body, html_body, reply_to="cyberrange-support@nexusproacademy.com")
 
 
 async def send_password_reset_email(to_email: str, full_name: str, reset_url: str) -> bool:
@@ -125,7 +127,7 @@ async def send_password_reset_email(to_email: str, full_name: str, reset_url: st
       </div>
     </div>
     """
-    return await send_email_async(to_email, subject, plain_body, html_body)
+    return await send_email_async(to_email, subject, plain_body, html_body, reply_to="cyberrange-support@nexusproacademy.com")
 
 
 def _render_netacad_card(
@@ -179,7 +181,8 @@ def _render_netacad_card(
         </div>
         <div style="background:#0b4f71;color:#e2e8f0;padding:18px 28px;font-size:12px;line-height:1.5;">
           <strong style="color:#ffffff;">{html.escape(settings.ACADEMY_NAME)}</strong> - Hands-On Cloud &amp; Cybersecurity Labs<br/>
-          You received this email because you were invited to an active learning plan or cohort update.
+          You received this email because you were invited to an active learning plan or cohort update.<br/>
+          Questions? Reply to this email or contact <a href="mailto:cyberrange-support@nexusproacademy.com" style="color:#7dd3fc;">cyberrange-support@nexusproacademy.com</a>
         </div>
       </div>
     </div>
@@ -263,7 +266,7 @@ async def send_paid_invite_email(
         pricing_html=pricing_html,
         how_it_works_html=how_it_works_html,
     )
-    return await send_email_async(to_email, subject, plain_body, html_body)
+    return await send_email_async(to_email, subject, plain_body, html_body, reply_to="cyberrange-billing@nexusproacademy.com")
 
 
 async def send_free_invite_email(
@@ -302,7 +305,7 @@ async def send_free_invite_email(
         pricing_html=track_html,
         how_it_works_html=how_it_works_html,
     )
-    return await send_email_async(to_email, subject, plain_body, html_body)
+    return await send_email_async(to_email, subject, plain_body, html_body, reply_to="cyberrange-admissions@nexusproacademy.com")
 
 
 async def send_announcement_email(
@@ -324,4 +327,4 @@ async def send_announcement_email(
         cta_label=cta_label,
         cta_url=cta_url,
     )
-    return await send_email_async(to_email, subject, plain_body, html_body)
+    return await send_email_async(to_email, subject, plain_body, html_body, reply_to="cyberrange-info@nexusproacademy.com")
